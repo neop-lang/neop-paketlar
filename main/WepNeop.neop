@@ -1,0 +1,57 @@
+qoshish WepNeop
+
+// 1. Ilova, model va sessiyani yaratish
+ilova = yangi WepIlova("NeopPortal", "maxfiy_kalit_2026")
+maqolalar_model = yangi WepModel("maqolalar", "wepneop_baza")
+
+// 2. Middleware (so'rov logi)
+funksiya log_middleware(sorov) {
+    chiqar("[MIDDLEWARE] So'rov:", sorov.metod, sorov.yol)
+}
+ilova.middleware_qosh(log_middleware)
+
+// 3. View / Kontroller funksiyalar
+funksiya bosh_sahifa(sorov) {
+    shablon = yangi WepShablon("<h1>{{sarlavha}}</h1><p>Xush kelibsiz, {{ism}}!</p>")
+    html = shablon.render({
+        "sarlavha": ilova.nomi,
+        "ism": "Foydalanuvchi"
+    })
+    qaytar ilova.html_javob(html, 200)
+}
+
+funksiya maqola_qoshish(sorov) {
+    yaratilgan = maqolalar_model.yaratish(sorov.tana)
+    qaytar ilova.json_javob({
+        "xabar": "Maqola saqlandi",
+        "yozuv": yaratilgan
+    }, 201)
+}
+
+funksiya maqolalar_royxati(sorov) {
+    qaytar ilova.json_javob({
+        "jami": uzunlik(maqolalar_model.hammasini_ol()),
+        "maqolalar": maqolalar_model.hammasini_ol()
+    }, 200)
+}
+
+// 4. Marshrutlar (URLs)
+ilova.marshrut_qosh("GET", "/", bosh_sahifa)
+ilova.marshrut_qosh("POST", "/maqolalar/yangi", maqola_qoshish)
+ilova.marshrut_qosh("GET", "/maqolalar", maqolalar_royxati)
+
+// 5. Sessiya va so'rovlarni sinash
+sessiya_malumot = ilova.sessiya.yaratish("admin", "superuser")
+chiqar("Sessiya tokeni:", sessiya_malumot["token"])
+
+s1 = yangi WepSorov("GET", "/", {}, {}, sessiya_malumot["token"])
+j1 = ilova.sorovni_qabul_qil(s1)
+chiqar("GET / javobi:", j1.holat, "->", j1.tana)
+
+s2 = yangi WepSorov("POST", "/maqolalar/yangi", {}, {"sarlavha": "Neop v4.0", "muallif": "Leo"}, sessiya_malumot["token"])
+j2 = ilova.sorovni_qabul_qil(s2)
+chiqar("POST /maqolalar/yangi javobi:", j2.holat, "->", j2.tana)
+
+s3 = yangi WepSorov("GET", "/maqolalar", {}, {}, sessiya_malumot["token"])
+j3 = ilova.sorovni_qabul_qil(s3)
+chiqar("GET /maqolalar javobi:", j3.holat, "->", j3.tana)
