@@ -1,3 +1,4 @@
+
 sinf WepSorov {
     funksiya boshlash(metod, yol, parametrlar, matn_tana, sarlavhalar) {
         ozim.metod = metod
