@@ -240,10 +240,9 @@ sinf WepIlova {
             oxir = qism[uzunlik(qism) - 1]
             agar (bosh == "<" va oxir == ">") {
                 ichki = ""
-                idx = 1
-                takror (idx < uzunlik(qism) - 1) {
+                chegara = uzunlik(qism) - 1
+                uchun idx ichida diapazon(1, chegara) {
                     ichki = ichki + qism[idx]
-                    idx = idx + 1
                 }
                 qaytar ichki
             }
@@ -259,8 +258,8 @@ sinf WepIlova {
                 agar (uzunlik(sorov_qismlari) == uzunlik(andaza_qismlari)) {
                     mos_keldi = rost
                     ajratilgan = {}
-                    k = 0
-                    takror (k < uzunlik(andaza_qismlari)) {
+                    uz = uzunlik(andaza_qismlari)
+                    uchun k ichida diapazon(0, uz) {
                         a_qism = andaza_qismlari[k]
                         s_qism = sorov_qismlari[k]
                         p_nom = ozim._param_nomini_ol(a_qism)
@@ -271,7 +270,6 @@ sinf WepIlova {
                                 mos_keldi = yolgon
                             }
                         }
-                        k = k + 1
                     }
                     agar (mos_keldi) {
                         qaytar {
@@ -284,7 +282,6 @@ sinf WepIlova {
         }
         qaytar yoq
     }
-
     funksiya sorovni_qabul_qil(sorov) {
         agar (sorov.token != yoq va uzunlik(matn(sorov.token)) > 0) {
             sorov.foydalanuvchi = ozim.sessiya.tekshirish(sorov.token)
