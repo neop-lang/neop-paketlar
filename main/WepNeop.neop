@@ -8,13 +8,13 @@ sinf WepSorov {
     }
 
     funksiya nom_ol() {
-        agar ("nom" ichida ozim.parametrlar) {
-            qaytar ozim.parametrlar["nom"]
+        qiymat = ozim.parametrlar["nom"]
+        agar (qiymat != yoq) {
+            qaytar qiymat
         }
         qaytar ""
     }
 }
-
 sinf WepJavob {
     funksiya boshlash(matn, holat_kodi, tur) {
         ozim.matn = matn
