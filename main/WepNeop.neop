@@ -55,3 +55,66 @@ chiqar("POST /maqolalar/yangi javobi:", j2.holat, "->", j2.tana)
 s3 = yangi WepSorov("GET", "/maqolalar", {}, {}, sessiya_malumot["token"])
 j3 = ilova.sorovni_qabul_qil(s3)
 chiqar("GET /maqolalar javobi:", j3.holat, "->", j3.tana)
+
+sinf WepIlova {
+    funksiya konstruktor(nomi, maxfiy_kalit) {
+        ozim.nomi = nomi
+        ozim.maxfiy_kalit = maxfiy_kalit
+        ozim.marshrutlar = {}
+        ozim.middleware_lar = []
+        ozim.sessiya = yangi WepSessiya(maxfiy_kalit)
+        ozim.jurnal = []
+    }
+
+    funksiya marshrut_qosh(metod, yol, boshqaruvchi_fn) {
+        kalit = katta(tozala(metod)) + ":" + tozala(yol)
+        ozim.marshrutlar[kalit] = boshqaruvchi_fn
+    }
+
+    funksiya middleware_qosh(mw_fn) {
+        qosh(ozim.middleware_lar, mw_fn)
+    }
+
+    funksiya html_javob(html_matn, holat_kodi) {
+        qaytar yangi WepJavob(html_matn, holat_kodi, "text/html; charset=utf-8")
+    }
+
+    funksiya json_javob(malumot_obyekt, holat_kodi) {
+        qaytar yangi WepJavob(json_yoz(malumot_obyekt), holat_kodi, "application/json")
+    }
+
+    funksiya sorovni_qabul_qil(sorov) {
+        agar (sorov.token != yoq va uzunlik(matn(sorov.token)) > 0) {
+            sorov.foydalanuvchi = ozim.sessiya.tekshirish(sorov.token)
+        }
+
+        uchun mw ichida ozim.middleware_lar {
+            mw(sorov)
+        }
+
+        kalit = sorov.metod + ":" + sorov.yol
+        javob = yoq
+
+        urin {
+            agar (bor_mi(ozim.marshrutlar, kalit)) {
+                handler = ozim.marshrutlar[kalit]
+                javob = handler(sorov)
+            } aks {
+                sahifa = yangi WepShablon("<h1>404 - Sahifa topilmadi</h1><p>Yo'l: {{yol}}</p>")
+                javob = ozim.html_javob(sahifa.render({"yol": sorov.yol}), 404)
+            }
+        } ushla (xato) {
+            sahifa_xato = yangi WepShablon("<h1>500 - Ichki xato</h1><p>{{xato}}</p>")
+            javob = ozim.html_javob(sahifa_xato.render({"xato": xato}), 500)
+        }
+
+        qosh(ozim.jurnal, {
+            "vaqt": sana_matn(),
+            "metod": sorov.metod,
+            "yol": sorov.yol,
+            "holat": javob.holat
+        })
+
+        qaytar javob
+    }
+}
