@@ -216,9 +216,8 @@ sinf WepIlova {
         qadam_1 = almashtir(toza, "/", "|")
         qismlar = []
         joriy = ""
-        i = 0
         uz = uzunlik(qadam_1)
-        takror (i < uz) {
+        uchun i ichida diapazon(0, uz) {
             harf = qadam_1[i]
             agar (harf == "|") {
                 agar (uzunlik(joriy) > 0) {
@@ -228,7 +227,6 @@ sinf WepIlova {
             } aks {
                 joriy = joriy + harf
             }
-            i = i + 1
         }
         agar (uzunlik(joriy) > 0) {
             qosh(qismlar, joriy)
