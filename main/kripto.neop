@@ -1,0 +1,25 @@
+// kripto.neop — Faqat Neop tilida yozilgan xavfsizlik/yaxlitlik moduli
+
+sinf KriptoModuli {
+    funksiya konstruktor(tizim_nomi) {
+        ozim.tizim_nomi = tizim_nomi
+    }
+
+    funksiya kalit_yarat() {
+        qaytar token_yarat(12)
+    }
+
+    funksiya imzo_yarat(xom_matn) {
+        tuz = token_yarat(6)
+        xesh = parol_xesh(tuz + ":" + xom_matn)
+        qaytar {
+            "tuz": tuz,
+            "xesh": xesh
+        }
+    }
+
+    funksiya imzoni_tekshir(xom_matn, tuz, kutilgan_xesh) {
+        hisoblangan = parol_xesh(tuz + ":" + xom_matn)
+        qaytar hisoblangan == kutilgan_xesh
+    }
+}
