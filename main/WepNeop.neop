@@ -8,11 +8,11 @@ sinf WepSessiya {
         token = token_yarat(16)
         imzo = parol_xesh(ozim.kalit + ":" + token + ":" + foydalanuvchi_nomi)
         yozuv = {
-            "token" = token,
-            "foydalanuvchi" = foydalanuvchi_nomi,
-            "rol" = rol,
-            "imzo" = imzo,
-            "vaqt" = sana_matn()
+            "token": token,
+            "foydalanuvchi": foydalanuvchi_nomi,
+            "rol": rol,
+            "imzo": imzo,
+            "vaqt": sana_matn()
         }
         ozim.sessiyalar[token] = yozuv
         qaytar yozuv
@@ -62,9 +62,9 @@ sinf WepModel {
     funksiya yaratish(malumot_lugat) {
         yangi_id = uzunlik(ozim.yozuvlar) + 1
         yozuv = {
-            "id" = yangi_id,
-            "yaratilgan" = sana_matn(),
-            "malumot" = malumot_lugat
+            "id": yangi_id,
+            "yaratilgan": sana_matn(),
+            "malumot": malumot_lugat
         }
         qosh(ozim.yozuvlar, yozuv)
         ozim._saqlash_baza()
@@ -146,8 +146,8 @@ sinf WepJavob {
         ozim.holat = holat_kodi
         ozim.mazmun_turi = mazmun_turi
         ozim.sarlavhalar = {
-            "X-Powered-By" = "WepNeop v4.0",
-            "Content-Type" = mazmun_turi
+            "X-Powered-By": "WepNeop v4.0",
+            "Content-Type": mazmun_turi
         }
     }
 
@@ -157,10 +157,10 @@ sinf WepJavob {
 
     funksiya json_korinish() {
         qaytar json_yoz({
-            "holat" = ozim.holat,
-            "mazmun_turi" = ozim.mazmun_turi,
-            "sarlavhalar" = ozim.sarlavhalar,
-            "tana" = ozim.tana
+            "holat": ozim.holat,
+            "mazmun_turi": ozim.mazmun_turi,
+            "sarlavhalar": ozim.sarlavhalar,
+            "tana": ozim.tana
         })
     }
 }
@@ -177,9 +177,9 @@ sinf WepIlova {
 
     funksiya marshrut_qosh(metod, yol, boshqaruvchi_fn) {
         yozuv = {
-            "metod" = katta(tozala(metod)),
-            "yol" = tozala(yol),
-            "handler" = boshqaruvchi_fn
+            "metod": katta(tozala(metod)),
+            "yol": tozala(yol),
+            "handler": boshqaruvchi_fn
         }
         qosh(ozim.marshrut_royxati, yozuv)
     }
@@ -277,8 +277,8 @@ sinf WepIlova {
                     }
                     agar (mos_keldi) {
                         qaytar {
-                            "handler" = m["handler"],
-                            "parametrlar" = ajratilgan
+                            "handler": m["handler"],
+                            "parametrlar": ajratilgan
                         }
                     }
                 }
@@ -310,23 +310,23 @@ sinf WepIlova {
             } aks {
                 javob = ozim.shablon_javob(
                     "<h1>404 - Sahifa topilmadi</h1><p>Yo'l: {{yol}}</p>",
-                    {"yol" = sorov.yol},
+                    {"yol": sorov.yol},
                     404
                 )
             }
         } ushla (xato) {
             javob = ozim.shablon_javob(
                 "<h1>500 - Ichki xato</h1><p>{{xato}}</p>",
-                {"xato" = xato},
+                {"xato": xato},
                 500
             )
         }
 
         qosh(ozim.jurnal, {
-            "vaqt" = sana_matn(),
-            "metod" = sorov.metod,
-            "yol" = sorov.yol,
-            "holat" = javob.holat
+            "vaqt": sana_matn(),
+            "metod": sorov.metod,
+            "yol": sorov.yol,
+            "holat": javob.holat
         })
 
         qaytar javob
