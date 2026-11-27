@@ -1,60 +1,163 @@
-qoshish WepNeop
+sinf WepSessiya {
+    funksiya konstruktor(maxfiy_kalit) {
+        ozim.kalit = maxfiy_kalit
+        ozim.sessiyalar = {}
+    }
 
-// 1. Ilova, model va sessiyani yaratish
-ilova = yangi WepIlova("NeopPortal", "maxfiy_kalit_2026")
-maqolalar_model = yangi WepModel("maqolalar", "wepneop_baza")
+    funksiya yaratish(foydalanuvchi_nomi, rol) {
+        token = token_yarat(16)
+        imzo = parol_xesh(ozim.kalit + ":" + token + ":" + foydalanuvchi_nomi)
+        yozuv = {
+            "token": token,
+            "foydalanuvchi": foydalanuvchi_nomi,
+            "rol": rol,
+            "imzo": imzo,
+            "vaqt": sana_matn()
+        }
+        ozim.sessiyalar[token] = yozuv
+        qaytar yozuv
+    }
 
-// 2. Middleware (so'rov logi)
-funksiya log_middleware(sorov) {
-    chiqar("[MIDDLEWARE] So'rov:", sorov.metod, sorov.yol)
+    funksiya tekshirish(token) {
+        agar (bor_mi(ozim.sessiyalar, token)) {
+            qaytar ozim.sessiyalar[token]
+        }
+        qaytar yoq
+    }
+
+    funksiya tugatish(token) {
+        agar (bor_mi(ozim.sessiyalar, token)) {
+            ochir(ozim.sessiyalar, token)
+            qaytar rost
+        }
+        qaytar yolgon
+    }
 }
-ilova.middleware_qosh(log_middleware)
 
-// 3. View / Kontroller funksiyalar
-funksiya bosh_sahifa(sorov) {
-    shablon = yangi WepShablon("<h1>{{sarlavha}}</h1><p>Xush kelibsiz, {{ism}}!</p>")
-    html = shablon.render({
-        "sarlavha": ilova.nomi,
-        "ism": "Foydalanuvchi"
-    })
-    qaytar ilova.html_javob(html, 200)
+sinf WepModel {
+    funksiya konstruktor(jadval_nomi, saqlash_papkasi) {
+        ozim.jadval = jadval_nomi
+        ozim.papka = saqlash_papkasi
+        papka_yarat(ozim.papka)
+        ozim.fayl_yol = ozim.papka + "/" + ozim.jadval + "_db.json"
+        ozim.yozuvlar = ozim._yuklash()
+    }
+
+    funksiya _yuklash() {
+        agar (fayl_bor(ozim.fayl_yol)) {
+            xom = fayl_oqish(ozim.fayl_yol)
+            agar (uzunlik(tozala(xom)) > 0) {
+                qaytar json_oqi(xom)
+            }
+        }
+        qaytar []
+    }
+
+    funksiya _saqlash_baza() {
+        qaytar fayl_yozish(ozim.fayl_yol, json_yoz(ozim.yozuvlar))
+    }
+
+    funksiya yaratish(malumot_lugat) {
+        yangi_id = uzunlik(ozim.yozuvlar) + 1
+        yozuv = {
+            "id": yangi_id,
+            "yaratilgan": sana_matn(),
+            "malumot": malumot_lugat
+        }
+        qosh(ozim.yozuvlar, yozuv)
+        ozim._saqlash_baza()
+        qaytar yozuv
+    }
+
+    funksiya hammasini_ol() {
+        qaytar ozim.yozuvlar
+    }
+
+    funksiya id_bilan_ol(izlanayotgan_id) {
+        uchun r ichida ozim.yozuvlar {
+            agar (r["id"] == izlanayotgan_id) {
+                qaytar r
+            }
+        }
+        qaytar yoq
+    }
+
+    funksiya yangilash(izlanayotgan_id, yangi_malumot) {
+        uchun r ichida ozim.yozuvlar {
+            agar (r["id"] == izlanayotgan_id) {
+                r["malumot"] = yangi_malumot
+                r["yangilangan"] = sana_matn()
+                ozim._saqlash_baza()
+                qaytar r
+            }
+        }
+        qaytar yoq
+    }
+
+    funksiya ochirish(izlanayotgan_id) {
+        yangi_royxat = []
+        topildi = yolgon
+        uchun r ichida ozim.yozuvlar {
+            agar (r["id"] == izlanayotgan_id) {
+                topildi = rost
+            } aks {
+                qosh(yangi_royxat, r)
+            }
+        }
+        ozim.yozuvlar = yangi_royxat
+        ozim._saqlash_baza()
+        qaytar topildi
+    }
 }
 
-funksiya maqola_qoshish(sorov) {
-    yaratilgan = maqolalar_model.yaratish(sorov.tana)
-    qaytar ilova.json_javob({
-        "xabar": "Maqola saqlandi",
-        "yozuv": yaratilgan
-    }, 201)
+sinf WepShablon {
+    funksiya konstruktor(shablon_matni) {
+        ozim.shablon = shablon_matni
+    }
+
+    funksiya render(kontekst_lugat) {
+        natija = ozim.shablon
+        kalit_royxati = kalitlar(kontekst_lugat)
+        uchun k ichida kalit_royxati {
+            belgi = "{{" + matn(k) + "}}"
+            qiymat = matn(kontekst_lugat[k])
+            natija = almashtir(natija, belgi, qiymat)
+        }
+        qaytar natija
+    }
 }
 
-funksiya maqolalar_royxati(sorov) {
-    qaytar ilova.json_javob({
-        "jami": uzunlik(maqolalar_model.hammasini_ol()),
-        "maqolalar": maqolalar_model.hammasini_ol()
-    }, 200)
+sinf WepSorov {
+    funksiya konstruktor(metod, yol, parametrlar, tana, token) {
+        ozim.metod = katta(tozala(metod))
+        ozim.yol = tozala(yol)
+        ozim.parametrlar = parametrlar
+        ozim.tana = tana
+        ozim.token = token
+        ozim.foydalanuvchi = yoq
+    }
 }
 
-// 4. Marshrutlar (URLs)
-ilova.marshrut_qosh("GET", "/", bosh_sahifa)
-ilova.marshrut_qosh("POST", "/maqolalar/yangi", maqola_qoshish)
-ilova.marshrut_qosh("GET", "/maqolalar", maqolalar_royxati)
+sinf WepJavob {
+    funksiya konstruktor(tana, holat_kodi, mazmun_turi) {
+        ozim.tana = tana
+        ozim.holat = holat_kodi
+        ozim.mazmun_turi = mazmun_turi
+        ozim.sarlavhalar = {
+            "X-Powered-By": "WepNeop v4.0",
+            "Content-Type": mazmun_turi
+        }
+    }
 
-// 5. Sessiya va so'rovlarni sinash
-sessiya_malumot = ilova.sessiya.yaratish("admin", "superuser")
-chiqar("Sessiya tokeni:", sessiya_malumot["token"])
-
-s1 = yangi WepSorov("GET", "/", {}, {}, sessiya_malumot["token"])
-j1 = ilova.sorovni_qabul_qil(s1)
-chiqar("GET / javobi:", j1.holat, "->", j1.tana)
-
-s2 = yangi WepSorov("POST", "/maqolalar/yangi", {}, {"sarlavha": "Neop v4.0", "muallif": "Leo"}, sessiya_malumot["token"])
-j2 = ilova.sorovni_qabul_qil(s2)
-chiqar("POST /maqolalar/yangi javobi:", j2.holat, "->", j2.tana)
-
-s3 = yangi WepSorov("GET", "/maqolalar", {}, {}, sessiya_malumot["token"])
-j3 = ilova.sorovni_qabul_qil(s3)
-chiqar("GET /maqolalar javobi:", j3.holat, "->", j3.tana)
+    funksiya json_korinish() {
+        qaytar json_yoz({
+            "holat": ozim.holat,
+            "mazmun_turi": ozim.mazmun_turi,
+            "sarlavhalar": ozim.sarlavhalar,
+            "tana": ozim.tana
+        })
+    }
+}
 
 sinf WepIlova {
     funksiya konstruktor(nomi, maxfiy_kalit) {
