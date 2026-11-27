@@ -1,0 +1,65 @@
+// tarmoq.neop — Faqat Neop tilida yozilgan tarmoq moduli
+
+sinf TarmoqModuli {
+    funksiya konstruktor(manzil, kutish) {
+        ozim.manzil = manzil
+        ozim.kutish = kutish
+        ozim.servislar = {
+            21: "FTP",
+            22: "SSH",
+            23: "Telnet",
+            25: "SMTP",
+            53: "DNS",
+            80: "HTTP",
+            110: "POP3",
+            143: "IMAP",
+            443: "HTTPS",
+            445: "SMB",
+            3306: "MySQL",
+            3389: "RDP",
+            5432: "PostgreSQL",
+            6379: "Redis",
+            8080: "HTTP-Alt"
+        }
+    }
+
+    funksiya servis_top(port) {
+        agar (bor_mi(ozim.servislar, port)) {
+            qaytar ozim.servislar[port]
+        }
+        qaytar "Noma'lum"
+    }
+
+    funksiya portlarni_tayyorla(matn_kirituv) {
+        toza = tozala(matn_kirituv)
+        agar (uzunlik(toza) == 0) {
+            qaytar [21, 22, 80, 443, 3306, 8080]
+        }
+
+        natija = []
+        qismlar = bol(toza, ",")
+        uchun q ichida qismlar {
+            p_matn = tozala(q)
+            agar (uzunlik(p_matn) > 0) {
+                urin {
+                    p_son = butun(p_matn)
+                    agar (p_son >= 1 va p_son <= 65535) {
+                        qosh(natija, p_son)
+                    }
+                } ushla (xato) {
+                    chiqar("[OGOHLANTIRISH] Port son emas:", p_matn)
+                }
+            }
+        }
+        qaytar natija
+    }
+
+    funksiya yozuv_yarat(port, holat, tafsilot) {
+        qaytar {
+            "port": port,
+            "servis": ozim.servis_top(port),
+            "holat": holat,
+            "tafsilot": tafsilot
+        }
+    }
+}
