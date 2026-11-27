@@ -77,8 +77,9 @@ sinf WepModel {
     funksiya filtrla(maydon, qiymat) {
         natija = []
         uchun y ichida ozim.yozuvlar {
-            agar (maydon ichida y) {
-                agar (y[maydon] == qiymat) {
+            qiymat_hozirgi = y[maydon]
+            agar (qiymat_hozirgi != yoq) {
+                agar (qiymat_hozirgi == qiymat) {
                     qosh(natija, y)
                 }
             }
@@ -88,8 +89,9 @@ sinf WepModel {
 
     funksiya birinchisi(maydon, qiymat) {
         uchun y ichida ozim.yozuvlar {
-            agar (maydon ichida y) {
-                agar (y[maydon] == qiymat) {
+            qiymat_hozirgi = y[maydon]
+            agar (qiymat_hozirgi != yoq) {
+                agar (qiymat_hozirgi == qiymat) {
                     qaytar y
                 }
             }
