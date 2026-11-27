@@ -1,214 +1,205 @@
-sinf WepSessiya {
-    funksiya konstruktor(maxfiy_kalit) {
-        ozim.kalit = maxfiy_kalit
-        ozim.sessiyalar = {}
+sinf WepSorov {
+    funksiya boshlash(metod, yol, parametrlar, matn_tana, sarlavhalar) {
+        ozim.metod = metod
+        ozim.yol = yol
+        ozim.parametrlar = parametrlar
+        ozim.matn_tana = matn_tana
+        ozim.sarlavhalar = sarlavhalar
     }
 
-    funksiya yaratish(foydalanuvchi_nomi, rol) {
-        token = token_yarat(16)
-        imzo = parol_xesh(ozim.kalit + ":" + token + ":" + foydalanuvchi_nomi)
-        yozuv = {
-            "token": token,
-            "foydalanuvchi": foydalanuvchi_nomi,
-            "rol": rol,
-            "imzo": imzo,
-            "vaqt": sana_matn()
+    funksiya nom_ol() {
+        agar ("nom" ichida ozim.parametrlar) {
+            qaytar ozim.parametrlar["nom"]
         }
-        ozim.sessiyalar[token] = yozuv
-        qaytar yozuv
+        qaytar ""
+    }
+}
+
+sinf WepJavob {
+    funksiya boshlash(matn, holat_kodi, tur) {
+        ozim.matn = matn
+        ozim.holat_kodi = holat_kodi
+        ozim.tur = tur
+        ozim.sarlavhalar = {}
     }
 
-    funksiya tekshirish(token) {
-        agar (bor_mi(ozim.sessiyalar, token)) {
-            qaytar ozim.sessiyalar[token]
-        }
-        qaytar yoq
-    }
-
-    funksiya tugatish(token) {
-        agar (bor_mi(ozim.sessiyalar, token)) {
-            ochir(ozim.sessiyalar, token)
-            qaytar rost
-        }
-        qaytar yolgon
+    funksiya sarlavha_qosh(kalit, qiymat) {
+        ozim.sarlavhalar[kalit] = qiymat
     }
 }
 
 sinf WepModel {
-    funksiya konstruktor(jadval_nomi, saqlash_papkasi) {
-        ozim.jadval = jadval_nomi
-        ozim.papka = saqlash_papkasi
-        papka_yarat(ozim.papka)
-        ozim.fayl_yol = ozim.papka + "/" + ozim.jadval + "_db.json"
-        ozim.yozuvlar = ozim._yuklash()
+    funksiya boshlash(jadval_nomi) {
+        ozim.jadval_nomi = jadval_nomi
+        ozim.fayl_yoli = "wepneop_malumotlar/" + jadval_nomi + ".json"
+        ozim.yozuvlar = ozim._oqish()
     }
 
-    funksiya _yuklash() {
-        urin {
-            xom = fayl_oqish(ozim.fayl_yol)
-            agar (uzunlik(tozala(xom)) > 0) {
-                qaytar json_oqi(xom)
+    funksiya _oqish() {
+        agar (fayl_bormi(ozim.fayl_yoli)) {
+            matn = fayl_oqish(ozim.fayl_yoli)
+            agar (uzunlik(tozala(matn)) > 0) {
+                qaytar json_oqish(matn)
             }
-        } ushla (xato) {
-            qaytar []
         }
         qaytar []
     }
 
-    funksiya _saqlash_baza() {
-        qaytar fayl_yozish(ozim.fayl_yol, json_yoz(ozim.yozuvlar))
-    }
-
-    funksiya yaratish(malumot_lugat) {
-        yangi_id = uzunlik(ozim.yozuvlar) + 1
-        yozuv = {
-            "id": yangi_id,
-            "yaratilgan": sana_matn(),
-            "malumot": malumot_lugat
+    funksiya _saqlash() {
+        agar (fayl_bormi("wepneop_malumotlar") == yolgon) {
+            papka_yarat("wepneop_malumotlar")
         }
-        qosh(ozim.yozuvlar, yozuv)
-        ozim._saqlash_baza()
-        qaytar yozuv
+        fayl_yoz(ozim.fayl_yoli, json_yoz(ozim.yozuvlar))
     }
 
     funksiya hammasini_ol() {
         qaytar ozim.yozuvlar
     }
 
-    funksiya id_bilan_ol(izlanayotgan_id) {
-        uchun r ichida ozim.yozuvlar {
-            agar (matn(r["id"]) == matn(izlanayotgan_id)) {
-                qaytar r
+    funksiya yarat(malumot) {
+        yangi_id = uzunlik(ozim.yozuvlar) + 1
+        malumot["id"] = yangi_id
+        qosh(ozim.yozuvlar, malumot)
+        ozim._saqlash()
+        qaytar malumot
+    }
+
+    funksiya id_boyicha(izlangan_id) {
+        uchun y ichida ozim.yozuvlar {
+            agar (y["id"] == izlangan_id) {
+                qaytar y
             }
         }
         qaytar yoq
     }
 
-    funksiya yangilash(izlanayotgan_id, yangi_malumot) {
-        uchun r ichida ozim.yozuvlar {
-            agar (matn(r["id"]) == matn(izlanayotgan_id)) {
-                r["malumot"] = yangi_malumot
-                r["yangilangan"] = sana_matn()
-                ozim._saqlash_baza()
-                qaytar r
+    funksiya filtrla(maydon, qiymat) {
+        natija = []
+        uchun y ichida ozim.yozuvlar {
+            agar (maydon ichida y) {
+                agar (y[maydon] == qiymat) {
+                    qosh(natija, y)
+                }
+            }
+        }
+        qaytar natija
+    }
+
+    funksiya birinchisi(maydon, qiymat) {
+        uchun y ichida ozim.yozuvlar {
+            agar (maydon ichida y) {
+                agar (y[maydon] == qiymat) {
+                    qaytar y
+                }
             }
         }
         qaytar yoq
     }
 
-    funksiya ochirish(izlanayotgan_id) {
+    funksiya soni() {
+        qaytar uzunlik(ozim.yozuvlar)
+    }
+
+    funksiya ochir(izlangan_id) {
         yangi_royxat = []
-        topildi = yolgon
-        uchun r ichida ozim.yozuvlar {
-            agar (matn(r["id"]) == matn(izlanayotgan_id)) {
-                topildi = rost
-            } aks {
-                qosh(yangi_royxat, r)
+        uchun y ichida ozim.yozuvlar {
+            agar (y["id"] != izlangan_id) {
+                qosh(yangi_royxat, y)
             }
         }
         ozim.yozuvlar = yangi_royxat
-        ozim._saqlash_baza()
-        qaytar topildi
+        ozim._saqlash()
+    }
+}
+
+sinf WepSessiya {
+    funksiya boshlash() {
+        ozim.foydalanuvchilar = yarat WepModel("foydalanuvchilar")
+    }
+
+    funksiya superuser_yarat(ism, parol, email) {
+        mavjud = ozim.foydalanuvchilar.birinchisi("ism", ism)
+        agar (mavjud != yoq) {
+            qaytar mavjud
+        }
+        qaytar ozim.foydalanuvchilar.yarat({
+            "ism": ism,
+            "parol": parol,
+            "email": email,
+            "superuser": rost,
+            "faol": rost
+        })
+    }
+
+    funksiya tekshir(ism, parol) {
+        f = ozim.foydalanuvchilar.birinchisi("ism", ism)
+        agar (f != yoq) {
+            agar (f["parol"] == parol) {
+                qaytar rost
+            }
+        }
+        qaytar yolgon
     }
 }
 
 sinf WepShablon {
-    funksiya konstruktor(shablon_matni) {
-        ozim.shablon = shablon_matni
+    funksiya boshlash(shablon_matn) {
+        ozim.shablon_matn = shablon_matn
     }
 
-    funksiya render(kontekst_lugat) {
-        natija = ozim.shablon
-        kalit_royxati = kalitlar(kontekst_lugat)
-        uchun k ichida kalit_royxati {
-            belgi = "{{" + matn(k) + "}}"
-            qiymat = matn(kontekst_lugat[k])
+    funksiya render(kontekst) {
+        natija = ozim.shablon_matn
+        uchun kalit ichida ozim._kalitlar(kontekst) {
+            belgi = "{{" + kalit + "}}"
+            qiymat = "" + konteks[kalit]
             natija = almashtir(natija, belgi, qiymat)
         }
         qaytar natija
     }
-}
 
-sinf WepSorov {
-    funksiya konstruktor(metod, yol, parametrlar, tana, token) {
-        ozim.metod = katta(tozala(metod))
-        ozim.yol = tozala(yol)
-        ozim.parametrlar = parametrlar
-        ozim.tana = tana
-        ozim.token = token
-        ozim.foydalanuvchi = yoq
-    }
-}
-
-sinf WepJavob {
-    funksiya konstruktor(tana, holat_kodi, mazmun_turi) {
-        ozim.tana = tana
-        ozim.holat = holat_kodi
-        ozim.mazmun_turi = mazmun_turi
-        ozim.sarlavhalar = {
-            "X-Powered-By": "WepNeop v4.0",
-            "Content-Type": mazmun_turi
+    funksiya _kalitlar(lugat) {
+        kalitlar = []
+        uchun k ichida lugat {
+            qosh(kalitlar, k)
         }
-    }
-
-    funksiya sarlavha_qosh(nom, qiymat) {
-        ozim.sarlavhalar[nom] = qiymat
-    }
-
-    funksiya json_korinish() {
-        qaytar json_yoz({
-            "holat": ozim.holat,
-            "mazmun_turi": ozim.mazmun_turi,
-            "sarlavhalar": ozim.sarlavhalar,
-            "tana": ozim.tana
-        })
+        qaytar kalitlar
     }
 }
 
 sinf WepIlova {
-    funksiya konstruktor(nomi, maxfiy_kalit) {
+    funksiya boshlash(nomi) {
         ozim.nomi = nomi
-        ozim.maxfiy_kalit = maxfiy_kalit
         ozim.marshrut_royxati = []
-        ozim.middleware_lar = []
-        ozim.sessiya = yangi WepSessiya(maxfiy_kalit)
-        ozim.jurnal = []
+        ozim.sessiya = yarat WepSessiya()
     }
 
-    funksiya marshrut_qosh(metod, yol, boshqaruvchi_fn) {
-        yozuv = {
-            "metod": katta(tozala(metod)),
-            "yol": tozala(yol),
-            "handler": boshqaruvchi_fn
+    funksiya marshrut_qosh(metod, yol, handler) {
+        qosh(ozim.marshrut_royxati, {
+            "metod": metod,
+            "yol": yol,
+            "handler": handler
+        })
+    }
+
+    funksiya get(yol, handler) {
+        ozim.marshrut_qosh("GET", yol, handler)
+    }
+
+    funksiya post(yol, handler) {
+        ozim.marshrut_qosh("POST", yol, handler)
+    }
+
+    funksiya yoq(eski_yol, yangi_yol, holat_kodi) {
+        kodi = 302
+        agar (holat_kodi != yoq) {
+            kodi = holat_kodi
         }
-        qosh(ozim.marshrut_royxati, yozuv)
-    }
-
-    funksiya middleware_qosh(mw_fn) {
-        qosh(ozim.middleware_lar, mw_fn)
-    }
-
-    funksiya html_javob(html_matn, holat_kodi) {
-        qaytar yangi WepJavob(html_matn, holat_kodi, "text/html; charset=utf-8")
-    }
-
-    funksiya shablon_javob(shablon_matn, kontekst, holat_kodi) {
-        sh = yangi WepShablon(shablon_matn)
-        qaytar ozim.html_javob(sh.render(kontekst), holat_kodi)
-    }
-
-    funksiya json_javob(malumot_obyekt, holat_kodi) {
-        qaytar yangi WepJavob(json_yoz(malumot_obyekt), holat_kodi, "application/json")
-    }
-
-    funksiya yonaltir(yangi_yol, holat_kodi) {
-        kod = holat_kodi
-        agar (kod == yoq) {
-            kod = 302
+        funksiya yonaltiruvchi(sorov) {
+            jav = yarat WepJavob("Yonaltirilmoqda...", kodi, "text/plain; charset=utf-8")
+            jav.sarlavha_qosh("Location", yangi_yol)
+            qaytar jav
         }
-        jav = yangi WepJavob("Yo'naltirildi: " + yangi_yol, kod, "text/html; charset=utf-8")
-        jav.sarlavha_qosh("Location", yangi_yol)
-        qaytar jav
+        ozim.get(eski_yol, yonaltiruvchi)
     }
 
     funksiya _qismlarga_bol(yol_matn) {
@@ -282,48 +273,37 @@ sinf WepIlova {
         }
         qaytar yoq
     }
-    funksiya sorovni_qabul_qil(sorov) {
-        agar (sorov.token != yoq va uzunlik(matn(sorov.token)) > 0) {
-            sorov.foydalanuvchi = ozim.sessiya.tekshirish(sorov.token)
+
+    funksiya sorovni_bajar(metod, yol, matn_tana, sarlavhalar) {
+        topilgan = ozim._marshrut_top(metod, yol)
+        agar (topilgan == yoq) {
+            qaytar yarat WepJavob("404 - Sahifa topilmadi: " + yol, 404, "text/plain; charset=utf-8")
         }
-
-        uchun mw ichida ozim.middleware_lar {
-            mw(sorov)
+        sorov = yarat WepSorov(metod, yol, topilgan["parametrlar"], matn_tana, sarlavhalar)
+        handler = topilgan["handler"]
+        natija = handler(sorov)
+        agar (natija == yoq) {
+            qaytar yarat WepJavob("", 204, "text/plain; charset=utf-8")
         }
+        qaytar natija
+    }
 
-        topilgan = ozim._marshrut_top(sorov.metod, sorov.yol)
-        javob = yoq
+    funksiya superuser_yarat(ism, parol, email) {
+        qaytar ozim.sessiya.superuser_yarat(ism, parol, email)
+    }
 
-        urin {
-            agar (topilgan != yoq) {
-                p_kalitlar = kalitlar(topilgan["parametrlar"])
-                uchun pk ichida p_kalitlar {
-                    sorov.parametrlar[pk] = topilgan["parametrlar"][pk]
-                }
-                handler = topilgan["handler"]
-                javob = handler(sorov)
-            } aks {
-                javob = ozim.shablon_javob(
-                    "<h1>404 - Sahifa topilmadi</h1><p>Yo'l: {{yol}}</p>",
-                    {"yol": sorov.yol},
-                    404
-                )
-            }
-        } ushla (xato) {
-            javob = ozim.shablon_javob(
-                "<h1>500 - Ichki xato</h1><p>{{xato}}</p>",
-                {"xato": xato},
-                500
-            )
+    funksiya ilova_yarat(ilova_nomi) {
+        papka = "ilova_" + ilova_nomi
+        agar (fayl_bormi(papka) == yolgon) {
+            papka_yarat(papka)
         }
+        fayl_yoz(papka + "/modellar.neop", "// " + ilova_nomi + " modellari\n")
+        fayl_yoz(papka + "/korinishlar.neop", "// " + ilova_nomi + " korinishlari\n")
+        fayl_yoz(papka + "/marshrutlar.neop", "// " + ilova_nomi + " marshrutlari\n")
+        qaytar papka
+    }
 
-        qosh(ozim.jurnal, {
-            "vaqt": sana_matn(),
-            "metod": sorov.metod,
-            "yol": sorov.yol,
-            "holat": javob.holat
-        })
-
-        qaytar javob
+    funksiya ishga_tushir(xost, port) {
+        chop("[" + ozim.nomi + "] Server ishga tushmoqda: http://" + xost + ":" + port)
     }
 }
