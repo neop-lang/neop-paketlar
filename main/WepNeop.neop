@@ -1,4 +1,3 @@
-
 sinf WepSorov {
     funksiya boshlash(metod, yol, parametrlar, matn_tana, sarlavhalar) {
         ozim.metod = metod
@@ -16,6 +15,7 @@ sinf WepSorov {
         qaytar ""
     }
 }
+
 sinf WepJavob {
     funksiya boshlash(matn, holat_kodi, tur) {
         ozim.matn = matn
