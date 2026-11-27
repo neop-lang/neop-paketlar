@@ -44,11 +44,13 @@ sinf WepModel {
     }
 
     funksiya _yuklash() {
-        agar (fayl_bor(ozim.fayl_yol)) {
+        urin {
             xom = fayl_oqish(ozim.fayl_yol)
             agar (uzunlik(tozala(xom)) > 0) {
                 qaytar json_oqi(xom)
             }
+        } ushla (xato) {
+            qaytar []
         }
         qaytar []
     }
@@ -75,7 +77,7 @@ sinf WepModel {
 
     funksiya id_bilan_ol(izlanayotgan_id) {
         uchun r ichida ozim.yozuvlar {
-            agar (r["id"] == izlanayotgan_id) {
+            agar (matn(r["id"]) == matn(izlanayotgan_id)) {
                 qaytar r
             }
         }
@@ -84,7 +86,7 @@ sinf WepModel {
 
     funksiya yangilash(izlanayotgan_id, yangi_malumot) {
         uchun r ichida ozim.yozuvlar {
-            agar (r["id"] == izlanayotgan_id) {
+            agar (matn(r["id"]) == matn(izlanayotgan_id)) {
                 r["malumot"] = yangi_malumot
                 r["yangilangan"] = sana_matn()
                 ozim._saqlash_baza()
@@ -98,7 +100,7 @@ sinf WepModel {
         yangi_royxat = []
         topildi = yolgon
         uchun r ichida ozim.yozuvlar {
-            agar (r["id"] == izlanayotgan_id) {
+            agar (matn(r["id"]) == matn(izlanayotgan_id)) {
                 topildi = rost
             } aks {
                 qosh(yangi_royxat, r)
@@ -149,6 +151,10 @@ sinf WepJavob {
         }
     }
 
+    funksiya sarlavha_qosh(nom, qiymat) {
+        ozim.sarlavhalar[nom] = qiymat
+    }
+
     funksiya json_korinish() {
         qaytar json_yoz({
             "holat": ozim.holat,
@@ -163,15 +169,19 @@ sinf WepIlova {
     funksiya konstruktor(nomi, maxfiy_kalit) {
         ozim.nomi = nomi
         ozim.maxfiy_kalit = maxfiy_kalit
-        ozim.marshrutlar = {}
+        ozim.marshrut_royxati = []
         ozim.middleware_lar = []
         ozim.sessiya = yangi WepSessiya(maxfiy_kalit)
         ozim.jurnal = []
     }
 
     funksiya marshrut_qosh(metod, yol, boshqaruvchi_fn) {
-        kalit = katta(tozala(metod)) + ":" + tozala(yol)
-        ozim.marshrutlar[kalit] = boshqaruvchi_fn
+        yozuv = {
+            "metod": katta(tozala(metod)),
+            "yol": tozala(yol),
+            "handler": boshqaruvchi_fn
+        }
+        qosh(ozim.marshrut_royxati, yozuv)
     }
 
     funksiya middleware_qosh(mw_fn) {
@@ -182,8 +192,99 @@ sinf WepIlova {
         qaytar yangi WepJavob(html_matn, holat_kodi, "text/html; charset=utf-8")
     }
 
+    funksiya shablon_javob(shablon_matn, kontekst, holat_kodi) {
+        sh = yangi WepShablon(shablon_matn)
+        qaytar ozim.html_javob(sh.render(kontekst), holat_kodi)
+    }
+
     funksiya json_javob(malumot_obyekt, holat_kodi) {
         qaytar yangi WepJavob(json_yoz(malumot_obyekt), holat_kodi, "application/json")
+    }
+
+    funksiya yonaltir(yangi_yol, holat_kodi) {
+        kod = holat_kodi
+        agar (kod == yoq) {
+            kod = 302
+        }
+        jav = yangi WepJavob("Yo'naltirildi: " + yangi_yol, kod, "text/html; charset=utf-8")
+        jav.sarlavha_qosh("Location", yangi_yol)
+        qaytar jav
+    }
+
+    funksiya _qismlarga_bol(yol_matn) {
+        toza = tozala(yol_matn)
+        qadam_1 = almashtir(toza, "/", "|")
+        qismlar = []
+        joriy = ""
+        i = 0
+        uz = uzunlik(qadam_1)
+        takror (i < uz) {
+            harf = qadam_1[i]
+            agar (harf == "|") {
+                agar (uzunlik(joriy) > 0) {
+                    qosh(qismlar, joriy)
+                    joriy = ""
+                }
+            } aks {
+                joriy = joriy + harf
+            }
+            i = i + 1
+        }
+        agar (uzunlik(joriy) > 0) {
+            qosh(qismlar, joriy)
+        }
+        qaytar qismlar
+    }
+
+    funksiya _param_nomini_ol(qism) {
+        agar (uzunlik(qism) > 2) {
+            bosh = qism[0]
+            oxir = qism[uzunlik(qism) - 1]
+            agar (bosh == "<" va oxir == ">") {
+                ichki = ""
+                idx = 1
+                takror (idx < uzunlik(qism) - 1) {
+                    ichki = ichki + qism[idx]
+                    idx = idx + 1
+                }
+                qaytar ichki
+            }
+        }
+        qaytar yoq
+    }
+
+    funksiya _marshrut_top(metod, yol) {
+        sorov_qismlari = ozim._qismlarga_bol(yol)
+        uchun m ichida ozim.marshrut_royxati {
+            agar (m["metod"] == metod) {
+                andaza_qismlari = ozim._qismlarga_bol(m["yol"])
+                agar (uzunlik(sorov_qismlari) == uzunlik(andaza_qismlari)) {
+                    mos_keldi = rost
+                    ajratilgan = {}
+                    k = 0
+                    takror (k < uzunlik(andaza_qismlari)) {
+                        a_qism = andaza_qismlari[k]
+                        s_qism = sorov_qismlari[k]
+                        p_nom = ozim._param_nomini_ol(a_qism)
+                        agar (p_nom != yoq) {
+                            ajratilgan[p_nom] = s_qism
+                        } aks {
+                            agar (a_qism != s_qism) {
+                                mos_keldi = yolgon
+                            }
+                        }
+                        k = k + 1
+                    }
+                    agar (mos_keldi) {
+                        qaytar {
+                            "handler": m["handler"],
+                            "parametrlar": ajratilgan
+                        }
+                    }
+                }
+            }
+        }
+        qaytar yoq
     }
 
     funksiya sorovni_qabul_qil(sorov) {
@@ -195,20 +296,30 @@ sinf WepIlova {
             mw(sorov)
         }
 
-        kalit = sorov.metod + ":" + sorov.yol
+        topilgan = ozim._marshrut_top(sorov.metod, sorov.yol)
         javob = yoq
 
         urin {
-            agar (bor_mi(ozim.marshrutlar, kalit)) {
-                handler = ozim.marshrutlar[kalit]
+            agar (topilgan != yoq) {
+                p_kalitlar = kalitlar(topilgan["parametrlar"])
+                uchun pk ichida p_kalitlar {
+                    sorov.parametrlar[pk] = topilgan["parametrlar"][pk]
+                }
+                handler = topilgan["handler"]
                 javob = handler(sorov)
             } aks {
-                sahifa = yangi WepShablon("<h1>404 - Sahifa topilmadi</h1><p>Yo'l: {{yol}}</p>")
-                javob = ozim.html_javob(sahifa.render({"yol": sorov.yol}), 404)
+                javob = ozim.shablon_javob(
+                    "<h1>404 - Sahifa topilmadi</h1><p>Yo'l: {{yol}}</p>",
+                    {"yol": sorov.yol},
+                    404
+                )
             }
         } ushla (xato) {
-            sahifa_xato = yangi WepShablon("<h1>500 - Ichki xato</h1><p>{{xato}}</p>")
-            javob = ozim.html_javob(sahifa_xato.render({"xato": xato}), 500)
+            javob = ozim.shablon_javob(
+                "<h1>500 - Ichki xato</h1><p>{{xato}}</p>",
+                {"xato": xato},
+                500
+            )
         }
 
         qosh(ozim.jurnal, {
