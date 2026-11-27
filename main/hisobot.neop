@@ -1,0 +1,27 @@
+// hisobot.neop — Faqat Neop tilida yozilgan fayl va hisobot moduli
+
+sinf HisobotModuli {
+    funksiya konstruktor(papka_nomi) {
+        ozim.papka = papka_nomi
+        papka_yarat(ozim.papka)
+    }
+
+    funksiya yol_ol(fayl_nomi) {
+        qaytar ozim.papka + "/" + fayl_nomi
+    }
+
+    funksiya saqlash(fayl_nomi, obyekt) {
+        yol = ozim.yol_ol(fayl_nomi)
+        matn = json_yoz(obyekt)
+        saqlandi = fayl_yozish(yol, matn)
+        qaytar saqlandi
+    }
+
+    funksiya oqish(fayl_nomi) {
+        yol = ozim.yol_ol(fayl_nomi)
+        agar (emas fayl_bor(yol)) {
+            qaytar yoq
+        }
+        qaytar json_oqi(fayl_oqish(yol))
+    }
+}
