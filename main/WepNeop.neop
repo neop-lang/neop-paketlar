@@ -303,6 +303,24 @@ sinf WepIlova {
         qaytar papka
     }
 
+    funksiya buyruq_bajar(buyruq, argument) {
+        agar (buyruq == "createapp") {
+            qaytar ozim.ilova_yarat(argument)
+        }
+        agar (buyruq == "createsuperuser") {
+            qaytar ozim.superuser_yarat("admin", "12345", "admin@example.com")
+        }
+        agar (buyruq == "runserver") {
+            port = "8000"
+            agar (uzunlik(tozala(argument)) > 0) {
+                port = argument
+            }
+            ozim.ishga_tushir("127.0.0.1", port)
+            qaytar ozim.sorovni_bajar("GET", "/", "", {})
+        }
+        qaytar yoq
+    }
+
     funksiya ishga_tushir(xost, port) {
         chop("[" + ozim.nomi + "] Server ishga tushmoqda: http://" + xost + ":" + port)
     }
