@@ -1,330 +1,1429 @@
-sinf WepSorov {
-    funksiya boshlash(metod, yol, parametrlar, matn_tana, sarlavhalar) {
-        ozim.metod = metod
-        ozim.yol = yol
-        ozim.parametrlar = parametrlar
-        ozim.matn_tana = matn_tana
-        ozim.sarlavhalar = sarlavhalar
-    }
+// ============================================================================
+//  WebNeop 1.0.0 — Neop tili uchun Django uslubidagi veb-freymvork
+// ----------------------------------------------------------------------------
+//  O'rnatish:   neop ornat webneop <github_raw_url>
+//  Ulash:       qoshish webneop
+//  Talab:       WebNeop bilan birga keladigan yangi neop_core.py
+//               (server_ishga_tushir va boshqa veb yordamchilar bilan)
+//
+//  Imkoniyatlar:
+//    - URL marshrutlash:  /talaba/<int:id>/   + teskari(nom) + ulash(include)
+//    - So'rov/javob obyektlari, middleware zanjiri, dekoratorlar
+//    - Shablon tizimi: {{ o'zgaruvchi|filtr }}, {% agar %}, {% uchun %},
+//                      {% meros %} / {% blok %}, {% qoshish %}, {% url %}, {% csrf %}
+//    - ORM-lite modellar (JSON faylda saqlanadi): yarat, filtr, ol, ochirish ...
+//    - Formalar va tekshiruv, sahifalash
+//    - Sessiyalar (cookie), CSRF himoyasi, parol xeshlash (PBKDF2)
+//    - Autentifikatsiya, login_kerak dekoratori
+//    - Tayyor admin panel (/admin/)
+//    - Statik fayllar
+//
+//  Muhim: kutubxona ichidagi barcha ichki nomlar "_wn" bilan boshlanadi va
+//  funksiyalar ichidagi o'zgaruvchilar "_" bilan boshlanadi. Sabab: Neop'da
+//  tashqarida mavjud nomga yozilsa, lokal emas, tashqaridagisi o'zgaradi.
+// ============================================================================
 
-    funksiya nom_ol() {
-        qiymat = ozim.parametrlar["nom"]
-        agar (qiymat != yoq) {
-            qaytar qiymat
+urin {
+    server_ishga_tushir
+    html_qochir
+    tartibla_kalit
+    xato_tashla
+    lugat_ochir
+    pbkdf2_xesh
+    yol_xavfsiz
+    nusxa
+    son_mi
+    url_kodla
+} ushla (_wn_tekshiruv_xatosi) {
+    chiqar("[WebNeop] XATO: neop_core.py eski versiya. WebNeop bilan kelgan yangi neop_core.py ni o'rnating.")
+}
+
+_WN = {versiya: "1.0.0"}
+
+
+// ============================================================================
+//  1. Yordamchi funksiyalar
+// ============================================================================
+
+funksiya _wn_bosh_harf(_s) {
+    _s = matn(_s)
+    agar (uzunlik(_s) == 0) { qaytar _s }
+    qaytar katta(kes(_s, 0, 1)) + kes(_s, 1, uzunlik(_s))
+}
+
+funksiya _wn_segmentlar(_yol) {
+    _res = []
+    uchun _p ichida bol(_yol, "/") {
+        agar (_p != "") { qosh(_res, _p) }
+    }
+    qaytar _res
+}
+
+// Vaqtga bog'liq bo'lmagan (constant-time) taqqoslash
+funksiya _wn_teng(_a, _b) {
+    qaytar hmac_tekshir("webneop", matn(_a), hmac_sha256("webneop", matn(_b)))
+}
+
+funksiya _wn_standart_sozlamalar(_s) {
+    _d = {
+        debug: rost,
+        host: "127.0.0.1",
+        port: 8000,
+        shablonlar: ["shablonlar"],
+        statik_url: "/statik/",
+        statik_papka: "statik",
+        baza_fayl: "webneop_baza.json",
+        sessiya_fayl: "webneop_sessiya.json",
+        sessiya_cookie: "wn_sessiya",
+        sessiya_umri: 1209600,
+        csrf: rost
+    }
+    agar (turi(_s) == "lugat") {
+        uchun _k ichida kalitlar(_s) { _d[_k] = _s[_k] }
+    }
+    qaytar _d
+}
+
+funksiya _wn_cookie_matn(_nom, _qiymat, _umr) {
+    qaytar _nom + "=" + _qiymat + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + matn(_umr)
+}
+
+
+// ============================================================================
+//  2. Javob (response) yordamchilari
+// ============================================================================
+
+funksiya _wn_javob(_tana, _holat, _tur) {
+    qaytar {_wn: rost, holat: _holat, sarlavhalar: {"Content-Type": _tur}, tana: _tana, cookielar: []}
+}
+
+funksiya _wn_html(_tana) {
+    qaytar _wn_javob(_tana, 200, "text/html; charset=utf-8")
+}
+
+funksiya _wn_matn_javob(_tana) {
+    qaytar _wn_javob(_tana, 200, "text/plain; charset=utf-8")
+}
+
+funksiya _wn_json(_obj) {
+    qaytar _wn_javob(json_yoz(_obj), 200, "application/json; charset=utf-8")
+}
+
+funksiya _wn_yonaltir(_url) {
+    _j = _wn_javob("", 302, "text/html; charset=utf-8")
+    _j.sarlavhalar["Location"] = _url
+    qaytar _j
+}
+
+funksiya _wn_holat(_javob, _h) {
+    _javob.holat = _h
+    qaytar _javob
+}
+
+funksiya _wn_sarlavha(_javob, _k, _v) {
+    _javob.sarlavhalar[_k] = _v
+    qaytar _javob
+}
+
+funksiya _wn_cookie_qoy(_javob, _nom, _qiymat, _umr) {
+    qosh(_javob.cookielar, _wn_cookie_matn(_nom, url_kodla(matn(_qiymat)), _umr))
+    qaytar _javob
+}
+
+funksiya _wn_xato_javob(_holat, _sarlavha, _tafsilot) {
+    _tana = "<!doctype html><html lang='uz'><head><meta charset='utf-8'><title>" + matn(_holat) + " " + html_qochir(_sarlavha) + "</title>"
+    _tana += "<style>body{font-family:system-ui,sans-serif;background:#11111b;color:#cdd6f4;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}"
+    _tana += ".k{max-width:640px;padding:32px;background:#1e1e2e;border-radius:12px;border:1px solid #313244}h1{color:#f38ba8;margin:0 0 8px}p{color:#a6adc8;word-break:break-word}small{color:#6c7086}</style></head>"
+    _tana += "<body><div class='k'><h1>" + matn(_holat) + " — " + html_qochir(_sarlavha) + "</h1><p>" + html_qochir(_tafsilot) + "</p><small>WebNeop " + _WN.versiya + "</small></div></body></html>"
+    qaytar _wn_javob(_tana, _holat, "text/html; charset=utf-8")
+}
+
+// view qaytargan qiymatni to'liq javobga aylantiradi
+funksiya _wn_normallash(_v) {
+    _tur = turi(_v)
+    agar (_tur == "lugat" va bor_mi(_v, "_wn")) { qaytar _v }
+    agar (_tur == "matn") { qaytar _wn_html(_v) }
+    agar (_tur == "lugat" yoki _tur == "royxat") { qaytar _wn_json(_v) }
+    agar (_tur == "yoq") { qaytar _wn_xato_javob(500, "View javob qaytarmadi", "View funksiyasi 'qaytar' bilan javob qaytarishi kerak.") }
+    qaytar _wn_html(matn(_v))
+}
+
+funksiya _wn_json_tana(_sorov) {
+    _r = yoq
+    urin { _r = json_oqi(_sorov.tana) } ushla (_x) { _r = yoq }
+    qaytar _r
+}
+
+
+// ============================================================================
+//  3. Shablon tizimi
+// ============================================================================
+
+funksiya _wn_t_tokenla(_s) {
+    _res = []
+    _n = uzunlik(_s)
+    _i = 0
+    toki (_i < _n) {
+        _qol = kes(_s, _i, _n)
+        _j = top_matn(_qol, "{")
+        agar (_j < 0) {
+            qosh(_res, {tur: "m", q: _qol})
+            toxtat
         }
-        qaytar ""
+        _ql = uzunlik(_qol)
+        _c = ""
+        agar (_j + 1 < _ql) { _c = _qol[_j + 1] }
+        _yop = ""
+        agar (_c == "{") { _yop = "}}" }
+        aks agar (_c == "%") { _yop = "%}" }
+        aks agar (_c == "#") { _yop = "#}" }
+        _e = -1
+        agar (_yop != "") { _e = top_matn(kes(_qol, _j + 2, _ql), _yop) }
+        agar (_e < 0) {
+            qosh(_res, {tur: "m", q: kes(_qol, 0, _j + 1)})
+            _i = _i + _j + 1
+            davom_et
+        }
+        agar (_j > 0) { qosh(_res, {tur: "m", q: kes(_qol, 0, _j)}) }
+        _ich = tozala(kes(_qol, _j + 2, _j + 2 + _e))
+        agar (_c == "%") {
+            _ich = almashtir(almashtir(_ich, "\n", " "), "\t", " ")
+            qosh(_res, {tur: "t", q: _ich})
+        } aks agar (_c == "{") {
+            qosh(_res, {tur: "v", q: _ich})
+        }
+        _i = _i + _j + 2 + _e + 2
     }
+    qaytar _res
 }
 
-sinf WepJavob {
-    funksiya boshlash(matn, holat_kodi, tur) {
-        ozim.matn = matn
-        ozim.holat_kodi = holat_kodi
-        ozim.tur = tur
-        ozim.sarlavhalar = {}
-    }
-
-    funksiya sarlavha_qosh(kalit, qiymat) {
-        ozim.sarlavhalar[kalit] = qiymat
-    }
+funksiya _wn_t_tag_nomi(_q) {
+    qaytar bol(_q, " ")[0]
 }
 
-sinf WepModel {
-    funksiya boshlash(jadval_nomi) {
-        ozim.jadval_nomi = jadval_nomi
-        ozim.fayl_yoli = "wepneop_malumotlar/" + jadval_nomi + ".json"
-        ozim.yozuvlar = ozim._oqish()
-    }
+funksiya _wn_t_tag_arg(_q) {
+    _nom = _wn_t_tag_nomi(_q)
+    qaytar tozala(kes(_q, uzunlik(_nom), uzunlik(_q)))
+}
 
-    funksiya _oqish() {
-        agar (fayl_bormi(ozim.fayl_yoli)) {
-            matn = fayl_oqish(ozim.fayl_yoli)
-            agar (uzunlik(tozala(matn)) > 0) {
-                qaytar json_oqish(matn)
+funksiya _wn_t_var_tugun(_q) {
+    _qism = bol(_q, "|")
+    _f = []
+    _i = 1
+    toki (_i < uzunlik(_qism)) {
+        qosh(_f, tozala(_qism[_i]))
+        _i += 1
+    }
+    qaytar {t: "v", ifoda: tozala(_qism[0]), filtrlar: _f}
+}
+
+funksiya _wn_t_tugat_kut(_tk, _h, _tag) {
+    agar (_h.p >= uzunlik(_tk)) { xato_tashla("Shablon xatosi: '" + _tag + "' uchun {% tugat %} topilmadi") }
+    _nom = _wn_t_tag_nomi(_tk[_h.p].q)
+    agar (_nom != "tugat") { xato_tashla("Shablon xatosi: '" + _tag + "' ichida kutilmagan {% " + _nom + " %}") }
+    _h.p += 1
+}
+
+funksiya _wn_t_parse_agar(_tk, _h, _shart) {
+    _ha = _wn_t_parse(_tk, _h)
+    _boshqa = []
+    agar (_h.p >= uzunlik(_tk)) { xato_tashla("Shablon xatosi: 'agar' uchun {% tugat %} topilmadi") }
+    _t = _tk[_h.p]
+    _nom = _wn_t_tag_nomi(_t.q)
+    agar (_nom == "aks") {
+        _h.p += 1
+        _arg = _wn_t_tag_arg(_t.q)
+        agar (boshlanadi(_arg, "agar ")) {
+            _boshqa = [_wn_t_parse_agar(_tk, _h, tozala(kes(_arg, 5, uzunlik(_arg))))]
+            qaytar {t: "agar", shart: _shart, ha: _ha, boshqa: _boshqa}
+        }
+        _boshqa = _wn_t_parse(_tk, _h)
+    }
+    _wn_t_tugat_kut(_tk, _h, "agar")
+    qaytar {t: "agar", shart: _shart, ha: _ha, boshqa: _boshqa}
+}
+
+funksiya _wn_t_parse(_tk, _h) {
+    _tug = []
+    toki (_h.p < uzunlik(_tk)) {
+        _t = _tk[_h.p]
+        agar (_t.tur == "m") {
+            qosh(_tug, {t: "m", q: _t.q})
+            _h.p += 1
+        } aks agar (_t.tur == "v") {
+            qosh(_tug, _wn_t_var_tugun(_t.q))
+            _h.p += 1
+        } aks {
+            _nom = _wn_t_tag_nomi(_t.q)
+            _arg = _wn_t_tag_arg(_t.q)
+            agar (_nom == "aks" yoki _nom == "tugat") { qaytar _tug }
+            _h.p += 1
+            agar (_nom == "agar") {
+                qosh(_tug, _wn_t_parse_agar(_tk, _h, _arg))
+            } aks agar (_nom == "uchun") {
+                _bo = bol(_arg, " ichida ")
+                agar (uzunlik(_bo) != 2) { xato_tashla("Shablon xatosi: {% uchun x ichida royxat %} ko'rinishida yozing") }
+                _ichki = _wn_t_parse(_tk, _h)
+                _boshqa = []
+                agar (_h.p < uzunlik(_tk)) {
+                    agar (_wn_t_tag_nomi(_tk[_h.p].q) == "aks") {
+                        _h.p += 1
+                        _boshqa = _wn_t_parse(_tk, _h)
+                    }
+                }
+                _wn_t_tugat_kut(_tk, _h, "uchun")
+                qosh(_tug, {t: "uchun", o: tozala(_bo[0]), ifoda: tozala(_bo[1]), ichki: _ichki, boshqa: _boshqa})
+            } aks agar (_nom == "blok") {
+                _ichki = _wn_t_parse(_tk, _h)
+                _wn_t_tugat_kut(_tk, _h, "blok")
+                qosh(_tug, {t: "blok", nom: _arg, ichki: _ichki})
+            } aks {
+                qosh(_tug, {t: "tag", nom: _nom, arg: _arg})
             }
         }
-        qaytar []
     }
+    qaytar _tug
+}
 
-    funksiya _saqlash() {
-        agar (fayl_bormi("wepneop_malumotlar") == yolgon) {
-            papka_yarat("wepneop_malumotlar")
+funksiya _wn_t_bloklar(_tug, _d) {
+    uchun _n ichida _tug {
+        _t = _n.t
+        agar (_t == "blok") {
+            _d[_n.nom] = _n.ichki
+            _wn_t_bloklar(_n.ichki, _d)
+        } aks agar (_t == "agar") {
+            _wn_t_bloklar(_n.ha, _d)
+            _wn_t_bloklar(_n.boshqa, _d)
+        } aks agar (_t == "uchun") {
+            _wn_t_bloklar(_n.ichki, _d)
+            _wn_t_bloklar(_n.boshqa, _d)
         }
-        fayl_yoz(ozim.fayl_yoli, json_yoz(ozim.yozuvlar))
+    }
+}
+
+funksiya _wn_t_kompilyatsiya(_src) {
+    _tk = _wn_t_tokenla(_src)
+    _ota = yoq
+    _i = 0
+    toki (_i < uzunlik(_tk) va _tk[_i].tur == "m" va tozala(_tk[_i].q) == "") { _i += 1 }
+    agar (_i < uzunlik(_tk)) {
+        agar (_tk[_i].tur == "t" va _wn_t_tag_nomi(_tk[_i].q) == "meros") {
+            _ota = _wn_t_ifoda(_wn_t_tag_arg(_tk[_i].q), {})
+            ochir(_tk, _i)
+        }
+    }
+    _h = {p: 0}
+    _tug = _wn_t_parse(_tk, _h)
+    agar (_h.p < uzunlik(_tk)) { xato_tashla("Shablon xatosi: ortiqcha {% " + _wn_t_tag_nomi(_tk[_h.p].q) + " %}") }
+    _bl = {}
+    _wn_t_bloklar(_tug, _bl)
+    qaytar {nodes: _tug, ota: _ota, bloklar: _bl}
+}
+
+// Ifoda: "matn", son, rost/yolgon/yoq yoki a.b.c yo'li
+funksiya _wn_t_ifoda(_q, _ctx) {
+    _q = tozala(_q)
+    agar (_q == "") { qaytar yoq }
+    agar (_q == "rost") { qaytar rost }
+    agar (_q == "yolgon") { qaytar yolgon }
+    agar (_q == "yoq") { qaytar yoq }
+    _b = _q[0]
+    agar (_b == "\"" yoki _b == "'") {
+        agar (uzunlik(_q) >= 2) { qaytar kes(_q, 1, uzunlik(_q) - 1) }
+        qaytar ""
+    }
+    agar (son_mi(_q)) {
+        agar (top_matn(_q, ".") >= 0) { qaytar kasr(_q) }
+        qaytar butun(_q)
+    }
+    _yol = bol(_q, ".")
+    agar (emas bor_mi(_ctx, _yol[0])) { qaytar yoq }
+    _v = _ctx[_yol[0]]
+    _i = 1
+    toki (_i < uzunlik(_yol)) {
+        _k = _yol[_i]
+        _tur = turi(_v)
+        agar (_tur == "lugat") {
+            agar (bor_mi(_v, _k)) { _v = _v[_k] } aks { qaytar yoq }
+        } aks agar (_tur == "royxat") {
+            agar (son_mi(_k)) {
+                _ix = butun(_k)
+                agar (_ix >= 0 va _ix < uzunlik(_v)) { _v = _v[_ix] } aks { qaytar yoq }
+            } aks agar (_k == "uzunlik") {
+                _v = uzunlik(_v)
+            } aks {
+                qaytar yoq
+            }
+        } aks agar (_tur == "matn" va _k == "uzunlik") {
+            _v = uzunlik(_v)
+        } aks {
+            qaytar yoq
+        }
+        _i += 1
+    }
+    qaytar _v
+}
+
+// Shart: a == b, a != b, > < >= <=, "x ichida royxat", va, yoki, emas
+funksiya _wn_t_shart(_q, _ctx) {
+    _q = tozala(_q)
+    _qismlar = bol(_q, " yoki ")
+    agar (uzunlik(_qismlar) > 1) {
+        uchun _p ichida _qismlar {
+            agar (_wn_t_shart(_p, _ctx)) { qaytar rost }
+        }
+        qaytar yolgon
+    }
+    _qismlar = bol(_q, " va ")
+    agar (uzunlik(_qismlar) > 1) {
+        uchun _p ichida _qismlar {
+            agar (emas _wn_t_shart(_p, _ctx)) { qaytar yolgon }
+        }
+        qaytar rost
+    }
+    agar (boshlanadi(_q, "emas ")) {
+        qaytar emas _wn_t_shart(kes(_q, 5, uzunlik(_q)), _ctx)
+    }
+    _ops = ["==", "!=", ">=", "<=", ">", "<", " ichida "]
+    uchun _op ichida _ops {
+        _k = top_matn(_q, _op)
+        agar (_k > 0) {
+            _a = _wn_t_ifoda(kes(_q, 0, _k), _ctx)
+            _b = _wn_t_ifoda(kes(_q, _k + uzunlik(_op), uzunlik(_q)), _ctx)
+            urin {
+                agar (_op == "==") { qaytar _a == _b }
+                agar (_op == "!=") { qaytar _a != _b }
+                agar (_op == ">") { qaytar _a > _b }
+                agar (_op == "<") { qaytar _a < _b }
+                agar (_op == ">=") { qaytar _a >= _b }
+                agar (_op == "<=") { qaytar _a <= _b }
+                agar (_op == " ichida ") {
+                    agar (_b == yoq) { qaytar yolgon }
+                    qaytar bor_mi(_b, _a)
+                }
+            } ushla (_x) {
+                qaytar yolgon
+            }
+        }
+    }
+    qaytar _wn_t_ifoda(_q, _ctx)
+}
+
+funksiya _wn_t_filtr(_v, _f, _ctx) {
+    _p = top_matn(_f, ":")
+    _nom = tozala(_f)
+    _arg = yoq
+    agar (_p >= 0) {
+        _nom = tozala(kes(_f, 0, _p))
+        _arg = _wn_t_ifoda(kes(_f, _p + 1, uzunlik(_f)), _ctx)
+    }
+    agar (_nom == "katta") { qaytar katta(matn(_v)) }
+    agar (_nom == "kichik") { qaytar kichik(matn(_v)) }
+    agar (_nom == "bosh") { qaytar _wn_bosh_harf(_v) }
+    agar (_nom == "uzunlik") {
+        agar (_v == yoq) { qaytar 0 }
+        qaytar uzunlik(_v)
+    }
+    agar (_nom == "standart") {
+        agar (emas _v) { qaytar _arg }
+        qaytar _v
+    }
+    agar (_nom == "qirq") {
+        _m = matn(_v)
+        _n = butun(_arg)
+        agar (uzunlik(_m) > _n) { qaytar kes(_m, 0, _n) + "…" }
+        qaytar _m
+    }
+    agar (_nom == "yaxlitla") {
+        agar (_arg == yoq) { qaytar yaxlitla(_v, 0) }
+        qaytar yaxlitla(_v, _arg)
+    }
+    agar (_nom == "json") { qaytar json_yoz(_v) }
+    agar (_nom == "birlashtir") { qaytar birlashtir(_v, matn(_arg)) }
+    qaytar _v
+}
+
+funksiya _wn_t_var_render(_n, _ctx) {
+    _v = _wn_t_ifoda(_n.ifoda, _ctx)
+    _xav = yolgon
+    uchun _f ichida _n.filtrlar {
+        agar (_f == "xavfsiz") { _xav = rost }
+        aks { _v = _wn_t_filtr(_v, _f, _ctx) }
+    }
+    agar (_v == yoq) { qaytar "" }
+    _m = matn(_v)
+    agar (_xav) { qaytar _m }
+    qaytar html_qochir(_m)
+}
+
+funksiya _wn_t_tag_render(_n, _ctx, _bloklar) {
+    _nom = _n.nom
+    _arg = _n.arg
+    _w = _ctx["_wn"]
+    agar (_nom == "csrf") {
+        qaytar "<input type='hidden' name='csrf_token' value='" + _wn_csrf_token(_w.sorov) + "'>"
+    }
+    agar (_nom == "statik") {
+        qaytar html_qochir(_w.app.sozlamalar.statik_url + matn(_wn_t_ifoda(_arg, _ctx)))
+    }
+    agar (_nom == "qoshish") {
+        qaytar _wn_t_render_fayl(_w.app, matn(_wn_t_ifoda(_arg, _ctx)), _ctx, {})
+    }
+    agar (_nom == "url") {
+        _qismlar = bol(_arg, " ")
+        _args = []
+        _i = 1
+        toki (_i < uzunlik(_qismlar)) {
+            qosh(_args, _wn_t_ifoda(_qismlar[_i], _ctx))
+            _i += 1
+        }
+        qaytar html_qochir(_w.app.teskari(matn(_wn_t_ifoda(_qismlar[0], _ctx)), _args))
+    }
+    qaytar "[noma'lum tag: " + html_qochir(_nom) + "]"
+}
+
+funksiya _wn_t_render(_tug, _ctx, _bloklar) {
+    _chiq = ""
+    uchun _n ichida _tug {
+        _t = _n.t
+        agar (_t == "m") {
+            _chiq += _n.q
+        } aks agar (_t == "v") {
+            _chiq += _wn_t_var_render(_n, _ctx)
+        } aks agar (_t == "agar") {
+            agar (_wn_t_shart(_n.shart, _ctx)) {
+                _chiq += _wn_t_render(_n.ha, _ctx, _bloklar)
+            } aks {
+                _chiq += _wn_t_render(_n.boshqa, _ctx, _bloklar)
+            }
+        } aks agar (_t == "uchun") {
+            _r = _wn_t_ifoda(_n.ifoda, _ctx)
+            _rt = turi(_r)
+            agar (_rt == "lugat") { _r = kalitlar(_r) }
+            aks agar (_rt != "royxat" va _rt != "matn") { _r = [] }
+            agar (uzunlik(_r) == 0) {
+                _chiq += _wn_t_render(_n.boshqa, _ctx, _bloklar)
+            } aks {
+                _c2 = nusxa(_ctx)
+                _jami = uzunlik(_r)
+                _ix = 0
+                uchun _el ichida _r {
+                    _c2[_n.o] = _el
+                    _c2["sikl"] = {raqam: _ix + 1, indeks: _ix, birinchi: _ix == 0, oxirgi: _ix == _jami - 1, jami: _jami}
+                    _chiq += _wn_t_render(_n.ichki, _c2, _bloklar)
+                    _ix += 1
+                }
+            }
+        } aks agar (_t == "blok") {
+            _ich = _n.ichki
+            agar (bor_mi(_bloklar, _n.nom)) { _ich = _bloklar[_n.nom] }
+            _chiq += _wn_t_render(_ich, _ctx, _bloklar)
+        } aks agar (_t == "tag") {
+            _chiq += _wn_t_tag_render(_n, _ctx, _bloklar)
+        }
+    }
+    qaytar _chiq
+}
+
+funksiya _wn_t_manba(_app, _nom) {
+    agar (bor_mi(_app.shablonlar_xotira, _nom)) { qaytar _app.shablonlar_xotira[_nom] }
+    agar (top_matn(_nom, "..") >= 0 yoki boshlanadi(_nom, "/")) { xato_tashla("Noto'g'ri shablon nomi: " + _nom) }
+    uchun _d ichida _app.sozlamalar.shablonlar {
+        _p = _d + "/" + _nom
+        agar (fayl_bormi(_p)) { qaytar fayl_oqish(_p) }
+    }
+    xato_tashla("Shablon topilmadi: " + _nom)
+}
+
+funksiya _wn_t_yukla(_app, _nom) {
+    agar (bor_mi(_app.shablon_kesh, _nom)) { qaytar _app.shablon_kesh[_nom] }
+    _c = _wn_t_kompilyatsiya(_wn_t_manba(_app, _nom))
+    agar (emas _app.sozlamalar.debug) { _app.shablon_kesh[_nom] = _c }
+    qaytar _c
+}
+
+funksiya _wn_t_render_c(_app, _c, _ctx, _bloklar) {
+    _bl = nusxa(_bloklar)
+    uchun _k ichida kalitlar(_c.bloklar) {
+        agar (emas bor_mi(_bl, _k)) { _bl[_k] = _c.bloklar[_k] }
+    }
+    agar (_c.ota != yoq) { qaytar _wn_t_render_fayl(_app, _c.ota, _ctx, _bl) }
+    qaytar _wn_t_render(_c.nodes, _ctx, _bl)
+}
+
+funksiya _wn_t_render_fayl(_app, _nom, _ctx, _bloklar) {
+    qaytar _wn_t_render_c(_app, _wn_t_yukla(_app, _nom), _ctx, _bloklar)
+}
+
+funksiya _wn_ctx_yasa(_sorov, _kont) {
+    _ctx = nusxa(_kont)
+    _ctx["sorov"] = _sorov
+    _ctx["foydalanuvchi"] = _sorov.foydalanuvchi
+    _ctx["csrf_token"] = _wn_csrf_token(_sorov)
+    _ctx["_wn"] = {app: _sorov.app, sorov: _sorov}
+    qaytar _ctx
+}
+
+// Fayldan/xotiradagi shablonni ko'rsatish: WebNeop.render(sorov, "bosh.html", {...})
+funksiya _wn_render(_sorov, _nom, _kont) {
+    qaytar _wn_html(_wn_t_render_fayl(_sorov.app, _nom, _wn_ctx_yasa(_sorov, _kont), {}))
+}
+
+// Matn ko'rinishidagi shablon: WebNeop.render_matn(sorov, "Salom {{ ism }}", {...})
+funksiya _wn_render_matn(_sorov, _src, _kont) {
+    qaytar _wn_html(_wn_t_render_c(_sorov.app, _wn_t_kompilyatsiya(_src), _wn_ctx_yasa(_sorov, _kont), {}))
+}
+
+
+// ============================================================================
+//  4. Sessiya va CSRF
+// ============================================================================
+
+funksiya _wn_csrf_token(_sorov) {
+    agar (emas bor_mi(_sorov.sessiya, "_csrf")) { _sorov.sessiya["_csrf"] = token_yarat(16) }
+    qaytar _sorov.sessiya["_csrf"]
+}
+
+
+// ============================================================================
+//  5. Parollar (PBKDF2-SHA256)
+// ============================================================================
+
+funksiya _wn_parol_xesh(_parol) {
+    _tuz = token_yarat(8)
+    qaytar "pbkdf2$" + _tuz + "$" + pbkdf2_xesh(_parol, _tuz, 120000)
+}
+
+funksiya _wn_parol_tekshir(_parol, _saqlangan) {
+    _p = bol(matn(_saqlangan), "$")
+    agar (uzunlik(_p) != 3 yoki _p[0] != "pbkdf2") { qaytar yolgon }
+    qaytar _wn_teng(pbkdf2_xesh(_parol, _p[1], 120000), _p[2])
+}
+
+
+// ============================================================================
+//  6. Marshrutlash
+// ============================================================================
+
+funksiya _wn_yol(_pattern, _view, _nom) {
+    qaytar {t: "yol", pattern: _pattern, view: _view, nom: _nom}
+}
+
+funksiya _wn_ulash(_prefix, _royxat) {
+    qaytar {t: "ulash", prefix: _prefix, royxat: _royxat}
+}
+
+funksiya _wn_yol_kompil(_pat) {
+    _res = []
+    uchun _s ichida _wn_segmentlar(_pat) {
+        agar (boshlanadi(_s, "<") va tugaydi(_s, ">")) {
+            _ich = kes(_s, 1, uzunlik(_s) - 1)
+            _k = bol(_ich, ":")
+            agar (uzunlik(_k) == 2) {
+                qosh(_res, {tur: "p", nom: _k[1], konv: _k[0]})
+            } aks {
+                qosh(_res, {tur: "p", nom: _ich, konv: "str"})
+            }
+        } aks {
+            qosh(_res, {tur: "s", q: _s})
+        }
+    }
+    qaytar _res
+}
+
+funksiya _wn_yol_moslik(_m, _seg) {
+    _ps = _m.segmentlar
+    agar (uzunlik(_ps) != uzunlik(_seg)) { qaytar yoq }
+    _par = {}
+    _i = 0
+    toki (_i < uzunlik(_ps)) {
+        _s = _ps[_i]
+        _v = _seg[_i]
+        agar (_s.tur == "s") {
+            agar (_s.q != _v) { qaytar yoq }
+        } aks {
+            agar (_s.konv == "int") {
+                agar (emas son_mi(_v) yoki top_matn(_v, ".") >= 0) { qaytar yoq }
+                _par[_s.nom] = butun(_v)
+            } aks {
+                _par[_s.nom] = _v
+            }
+        }
+        _i += 1
+    }
+    qaytar _par
+}
+
+funksiya _wn_faqat(_usullar, _view) {
+    qaytar funksiya(_sorov) {
+        agar (emas bor_mi(_usullar, _sorov.usul)) {
+            qaytar _wn_xato_javob(405, "Usul ruxsat etilmagan", "Bu sahifa faqat quyidagi usullarni qabul qiladi: " + birlashtir(_usullar, ", "))
+        }
+        qaytar _view(_sorov)
+    }
+}
+
+funksiya _wn_login_kerak(_view, _url) {
+    qaytar funksiya(_sorov) {
+        agar (_sorov.foydalanuvchi == yoq) {
+            qaytar _wn_yonaltir(_url + "?keyingi=" + url_kodla(_sorov.yol))
+        }
+        qaytar _view(_sorov)
+    }
+}
+
+// Middleware zanjiri: har bir middleware funksiya(sorov, keyingi) ko'rinishida
+funksiya _wn_mw_chaqir(_app, _idx, _sorov, _yakuniy) {
+    agar (_idx >= uzunlik(_app.middlewarelar)) { qaytar _yakuniy(_sorov) }
+    _mw = _app.middlewarelar[_idx]
+    _keyingi = funksiya(_s2) {
+        qaytar _wn_mw_chaqir(_app, _idx + 1, _s2, _yakuniy)
+    }
+    qaytar _mw(_sorov, _keyingi)
+}
+
+
+// ============================================================================
+//  7. ORM-lite: modellar (JSON faylda saqlanadi)
+// ============================================================================
+
+// Qator shartga mosmi? Kalit qo'shimchalari: __gt __gte __lt __lte __ne __bor __royxatda __boshlanadi
+funksiya _wn_moslik(_qator, _shartlar) {
+    uchun _k ichida kalitlar(_shartlar) {
+        _p = top_matn(_k, "__")
+        _nom = _k
+        _amal = "teng"
+        agar (_p >= 0) {
+            _nom = kes(_k, 0, _p)
+            _amal = kes(_k, _p + 2, uzunlik(_k))
+        }
+        _qiym = yoq
+        agar (bor_mi(_qator, _nom)) { _qiym = _qator[_nom] }
+        _sh = _shartlar[_k]
+        agar (_amal == "teng") {
+            agar (_qiym != _sh) { qaytar yolgon }
+        } aks agar (_amal == "ne") {
+            agar (_qiym == _sh) { qaytar yolgon }
+        } aks agar (_amal == "royxatda") {
+            agar (emas bor_mi(_sh, _qiym)) { qaytar yolgon }
+        } aks {
+            agar (_qiym == yoq) { qaytar yolgon }
+            agar (_amal == "bor") {
+                agar (top_matn(kichik(matn(_qiym)), kichik(matn(_sh))) < 0) { qaytar yolgon }
+            } aks agar (_amal == "boshlanadi") {
+                agar (emas boshlanadi(kichik(matn(_qiym)), kichik(matn(_sh)))) { qaytar yolgon }
+            } aks {
+                _ok = yolgon
+                urin {
+                    agar (_amal == "gt") { _ok = _qiym > _sh }
+                    agar (_amal == "gte") { _ok = _qiym >= _sh }
+                    agar (_amal == "lt") { _ok = _qiym < _sh }
+                    agar (_amal == "lte") { _ok = _qiym <= _sh }
+                } ushla (_x) {
+                    _ok = yolgon
+                }
+                agar (emas _ok) { qaytar yolgon }
+            }
+        }
+    }
+    qaytar rost
+}
+
+sinf _WNModel {
+    funksiya boshlash(app, nom, maydonlar) {
+        ozim.app = app
+        ozim.nom = nom
+        ozim.maydonlar = maydonlar
+        agar (emas bor_mi(app.baza, nom)) {
+            app.baza[nom] = {oxirgi: 0, qatorlar: []}
+        }
     }
 
-    funksiya hammasini_ol() {
-        qaytar ozim.yozuvlar
+    funksiya _jadval() {
+        qaytar ozim.app.baza[ozim.nom]
+    }
+
+    funksiya _saqla() {
+        ozim.app._baza_saqla()
     }
 
     funksiya yarat(malumot) {
-        yangi_id = uzunlik(ozim.yozuvlar) + 1
-        malumot["id"] = yangi_id
-        qosh(ozim.yozuvlar, malumot)
-        ozim._saqlash()
-        qaytar malumot
+        _jd = ozim._jadval()
+        _q = {}
+        _jd.oxirgi += 1
+        _q["id"] = _jd.oxirgi
+        uchun _m ichida ozim.maydonlar {
+            agar (bor_mi(malumot, _m)) { _q[_m] = malumot[_m] } aks { _q[_m] = yoq }
+        }
+        _q["yaratilgan"] = sana_matn()
+        qosh(_jd.qatorlar, _q)
+        ozim._saqla()
+        qaytar _q
     }
 
-    funksiya id_boyicha(izlangan_id) {
-        uchun y ichida ozim.yozuvlar {
-            agar (y["id"] == izlangan_id) {
-                qaytar y
-            }
+    funksiya hammasi() {
+        qaytar nusxa(ozim._jadval().qatorlar)
+    }
+
+    funksiya filtr(shartlar) {
+        _res = []
+        uchun _q ichida ozim._jadval().qatorlar {
+            agar (_wn_moslik(_q, shartlar)) { qosh(_res, _q) }
+        }
+        qaytar _res
+    }
+
+    funksiya birinchi(shartlar) {
+        uchun _q ichida ozim._jadval().qatorlar {
+            agar (_wn_moslik(_q, shartlar)) { qaytar _q }
         }
         qaytar yoq
     }
 
-    funksiya filtrla(maydon, qiymat) {
-        natija = []
-        uchun y ichida ozim.yozuvlar {
-           qiymat_hozirgi = y[maydon]
-agar (qiymat_hozirgi != yoq) {
-    agar (qiymat_hozirgi == qiymat) {
-        qosh(natija, y)
-    }
-}
-        }
-        qaytar natija
-    }
-
-    funksiya birinchisi(maydon, qiymat) {
-        uchun y ichida ozim.yozuvlar {
-            qiymat_hozirgi = y[maydon]
-            agar (qiymat_hozirgi != yoq) {
-                agar (qiymat_hozirgi == qiymat) {
-                    qaytar y
-                }
-            }
+    funksiya ol(id) {
+        uchun _q ichida ozim._jadval().qatorlar {
+            agar (_q["id"] == id) { qaytar _q }
         }
         qaytar yoq
     }
 
     funksiya soni() {
-        qaytar uzunlik(ozim.yozuvlar)
+        qaytar uzunlik(ozim._jadval().qatorlar)
     }
 
-    funksiya ochir(izlangan_id) {
-        yangi_royxat = []
-        uchun y ichida ozim.yozuvlar {
-            agar (y["id"] != izlangan_id) {
-                qosh(yangi_royxat, y)
-            }
+    funksiya yangilash(id, malumot) {
+        _q = ozim.ol(id)
+        agar (_q == yoq) { qaytar yoq }
+        uchun _m ichida ozim.maydonlar {
+            agar (bor_mi(malumot, _m)) { _q[_m] = malumot[_m] }
         }
-        ozim.yozuvlar = yangi_royxat
-        ozim._saqlash()
+        ozim._saqla()
+        qaytar _q
+    }
+
+    // Lug'at id'si bo'lsa yangilaydi, bo'lmasa yangi yaratadi
+    funksiya saqlash(qator) {
+        agar (bor_mi(qator, "id")) {
+            qaytar ozim.yangilash(qator["id"], qator)
+        }
+        qaytar ozim.yarat(qator)
+    }
+
+    funksiya ochirish(id) {
+        _jd = ozim._jadval()
+        _yangi = []
+        _topildi = yolgon
+        uchun _q ichida _jd.qatorlar {
+            agar (_q["id"] == id) { _topildi = rost } aks { qosh(_yangi, _q) }
+        }
+        agar (_topildi) {
+            _jd.qatorlar = _yangi
+            ozim._saqla()
+        }
+        qaytar _topildi
     }
 }
 
-sinf WepSessiya {
-    funksiya boshlash() {
-        ozim.foydalanuvchilar = yarat WepModel("foydalanuvchilar")
-    }
-
-    funksiya superuser_yarat(ism, parol, email) {
-        mavjud = ozim.foydalanuvchilar.birinchisi("ism", ism)
-        agar (mavjud != yoq) {
-            qaytar mavjud
-        }
-        qaytar ozim.foydalanuvchilar.yarat({
-            "ism": ism,
-            "parol": parol,
-            "email": email,
-            "superuser": rost,
-            "faol": rost
-        })
-    }
-
-    funksiya tekshir(ism, parol) {
-        f = ozim.foydalanuvchilar.birinchisi("ism", ism)
-        agar (f != yoq) {
-            agar (f["parol"] == parol) {
-                qaytar rost
-            }
-        }
-        qaytar yolgon
-    }
+funksiya _wn_tartibla(_royxat, _maydon, _teskari) {
+    qaytar tartibla_kalit(_royxat, _maydon, _teskari)
 }
 
-sinf WepShablon {
-    funksiya boshlash(shablon_matn) {
-        ozim.shablon_matn = shablon_matn
-    }
-
-    funksiya render(kontekst) {
-        natija = ozim.shablon_matn
-        uchun kalit ichida ozim._kalitlar(kontekst) {
-            belgi = "{{" + kalit + "}}"
-            qiymat = "" + konteks[kalit]
-            natija = almashtir(natija, belgi, qiymat)
-        }
-        qaytar natija
-    }
-
-    funksiya _kalitlar(lugat) {
-        kalitlar = []
-        uchun k ichida lugat {
-            qosh(kalitlar, k)
-        }
-        qaytar kalitlar
-    }
+// Sahifalash: {elementlar, sahifa, sahifalar, jami, oldingi, keyingi}
+funksiya _wn_sahifalash(_royxat, _sahifa, _hajm) {
+    _jami = uzunlik(_royxat)
+    _sahifalar = butun((_jami + _hajm - 1) / _hajm)
+    agar (_sahifalar < 1) { _sahifalar = 1 }
+    agar (emas son_mi(_sahifa)) { _sahifa = 1 }
+    _sahifa = butun(_sahifa)
+    agar (_sahifa < 1) { _sahifa = 1 }
+    agar (_sahifa > _sahifalar) { _sahifa = _sahifalar }
+    _a = (_sahifa - 1) * _hajm
+    _b = _a + _hajm
+    agar (_b > _jami) { _b = _jami }
+    _old = yoq
+    _kel = yoq
+    agar (_sahifa > 1) { _old = _sahifa - 1 }
+    agar (_sahifa < _sahifalar) { _kel = _sahifa + 1 }
+    qaytar {elementlar: kesma(_royxat, _a, _b), sahifa: _sahifa, sahifalar: _sahifalar, jami: _jami, oldingi: _old, keyingi: _kel}
 }
 
-sinf WepIlova {
-    funksiya boshlash(nomi) {
-        ozim.nomi = nomi
-        ozim.marshrut_royxati = []
-        ozim.sessiya = yarat WepSessiya()
+
+// ============================================================================
+//  8. Formalar
+// ============================================================================
+
+sinf _WNForma {
+    funksiya boshlash(maydonlar) {
+        ozim.maydonlar = maydonlar
     }
 
-    funksiya marshrut_qosh(metod, yol, handler) {
-        qosh(ozim.marshrut_royxati, {
-            "metod": metod,
-            "yol": yol,
-            "handler": handler
-        })
-    }
-
-    funksiya get(yol, handler) {
-        ozim.marshrut_qosh("GET", yol, handler)
-    }
-
-    funksiya post(yol, handler) {
-        ozim.marshrut_qosh("POST", yol, handler)
-    }
-
-    funksiya yoq(eski_yol, yangi_yol, holat_kodi) {
-        kodi = 302
-        agar (holat_kodi != yoq) {
-            kodi = holat_kodi
-        }
-        funksiya yonaltiruvchi(sorov) {
-            jav = yarat WepJavob("Yonaltirilmoqda...", kodi, "text/plain; charset=utf-8")
-            jav.sarlavha_qosh("Location", yangi_yol)
-            qaytar jav
-        }
-        ozim.get(eski_yol, yonaltiruvchi)
-    }
-
-    funksiya _qismlarga_bol(yol_matn) {
-        toza = tozala(yol_matn)
-        qadam_1 = almashtir(toza, "/", "|")
-        qismlar = []
-        joriy = ""
-        uz = uzunlik(qadam_1)
-        uchun i ichida diapazon(0, uz) {
-            harf = qadam_1[i]
-            agar (harf == "|") {
-                agar (uzunlik(joriy) > 0) {
-                    qosh(qismlar, joriy)
-                    joriy = ""
-                }
+    // -> {togri, xatolar, tozalangan}
+    funksiya tekshir(malumot) {
+        _xatolar = {}
+        _toza = {}
+        uchun _f ichida ozim.maydonlar {
+            _nom = _f.nom
+            _tur = "matn"
+            agar (bor_mi(_f, "tur")) { _tur = _f.tur }
+            _maj = rost
+            agar (bor_mi(_f, "majburiy")) { _maj = _f.majburiy }
+            _qiym = ""
+            agar (bor_mi(malumot, _nom)) { _qiym = matn(malumot[_nom]) }
+            agar (_tur != "parol") { _qiym = tozala(_qiym) }
+            agar (_qiym == "") {
+                agar (_maj) { _xatolar[_nom] = "Bu maydon to'ldirilishi shart" }
+                _toza[_nom] = yoq
             } aks {
-                joriy = joriy + harf
-            }
-        }
-        agar (uzunlik(joriy) > 0) {
-            qosh(qismlar, joriy)
-        }
-        qaytar qismlar
-    }
-
-    funksiya _param_nomini_ol(qism) {
-        agar (uzunlik(qism) > 2) {
-            bosh = qism[0]
-            oxir = qism[uzunlik(qism) - 1]
-            agar (bosh == "<" va oxir == ">") {
-                ichki = ""
-                chegara = uzunlik(qism) - 1
-                uchun idx ichida diapazon(1, chegara) {
-                    ichki = ichki + qism[idx]
-                }
-                qaytar ichki
-            }
-        }
-        qaytar yoq
-    }
-
-    funksiya _marshrut_top(metod, yol) {
-        sorov_qismlari = ozim._qismlarga_bol(yol)
-        uchun m ichida ozim.marshrut_royxati {
-            agar (m["metod"] == metod) {
-                andaza_qismlari = ozim._qismlarga_bol(m["yol"])
-                agar (uzunlik(sorov_qismlari) == uzunlik(andaza_qismlari)) {
-                    mos_keldi = rost
-                    ajratilgan = {}
-                    uz = uzunlik(andaza_qismlari)
-                    uchun k ichida diapazon(0, uz) {
-                        a_qism = andaza_qismlari[k]
-                        s_qism = sorov_qismlari[k]
-                        p_nom = ozim._param_nomini_ol(a_qism)
-                        agar (p_nom != yoq) {
-                            ajratilgan[p_nom] = s_qism
-                        } aks {
-                            agar (a_qism != s_qism) {
-                                mos_keldi = yolgon
-                            }
-                        }
+                _xato = yoq
+                agar (_tur == "son") {
+                    agar (emas son_mi(_qiym)) {
+                        _xato = "Son kiriting"
+                    } aks {
+                        agar (top_matn(_qiym, ".") >= 0) { _toza[_nom] = kasr(_qiym) } aks { _toza[_nom] = butun(_qiym) }
+                        agar (bor_mi(_f, "min") va _toza[_nom] < _f.min) { _xato = "Qiymat kamida " + matn(_f.min) + " bo'lishi kerak" }
+                        agar (bor_mi(_f, "max") va _toza[_nom] > _f.max) { _xato = "Qiymat ko'pi bilan " + matn(_f.max) + " bo'lishi mumkin" }
                     }
-                    agar (mos_keldi) {
-                        qaytar {
-                            "handler": m["handler"],
-                            "parametrlar": ajratilgan
-                        }
+                } aks {
+                    _toza[_nom] = _qiym
+                    agar (_tur == "email") {
+                        agar (top_matn(_qiym, "@") < 1 yoki top_matn(_qiym, ".") < 0 yoki top_matn(_qiym, " ") >= 0) { _xato = "To'g'ri email kiriting" }
                     }
+                    agar (bor_mi(_f, "min") va uzunlik(_qiym) < _f.min) { _xato = "Kamida " + matn(_f.min) + " ta belgi kiriting" }
+                    agar (bor_mi(_f, "max") va uzunlik(_qiym) > _f.max) { _xato = "Ko'pi bilan " + matn(_f.max) + " ta belgi kiriting" }
                 }
+                agar (_xato != yoq) { _xatolar[_nom] = _xato }
             }
         }
+        qaytar {togri: uzunlik(kalitlar(_xatolar)) == 0, xatolar: _xatolar, tozalangan: _toza}
+    }
+
+    // HTML maydonlar (CSRF yashirin maydoni bilan). Shablonda: {{ forma_html|xavfsiz }}
+    funksiya html(sorov, qiymatlar, xatolar) {
+        _h = "<input type='hidden' name='csrf_token' value='" + _wn_csrf_token(sorov) + "'>"
+        uchun _f ichida ozim.maydonlar {
+            _nom = _f.nom
+            _yorliq = _wn_bosh_harf(_nom)
+            agar (bor_mi(_f, "yorliq")) { _yorliq = _f.yorliq }
+            _tur = "matn"
+            agar (bor_mi(_f, "tur")) { _tur = _f.tur }
+            _q = ""
+            agar (bor_mi(qiymatlar, _nom) va _tur != "parol") {
+                agar (qiymatlar[_nom] != yoq) { _q = matn(qiymatlar[_nom]) }
+            }
+            _h += "<p><label>" + html_qochir(_yorliq) + "<br>"
+            agar (_tur == "matn_katta") {
+                _h += "<textarea name='" + html_qochir(_nom) + "' rows='5'>" + html_qochir(_q) + "</textarea>"
+            } aks {
+                _it = "text"
+                agar (_tur == "parol") { _it = "password" }
+                agar (_tur == "email") { _it = "email" }
+                agar (_tur == "son") { _it = "number' step='any" }
+                _h += "<input type='" + _it + "' name='" + html_qochir(_nom) + "' value='" + html_qochir(_q) + "'>"
+            }
+            _h += "</label>"
+            agar (bor_mi(xatolar, _nom)) { _h += "<br><small style='color:#c0392b'>" + html_qochir(xatolar[_nom]) + "</small>" }
+            _h += "</p>"
+        }
+        qaytar _h
+    }
+}
+
+
+// ============================================================================
+//  9. Ilova (asosiy sinf)
+// ============================================================================
+
+sinf _WNIlova {
+    funksiya boshlash(sozlamalar) {
+        ozim.sozlamalar = _wn_standart_sozlamalar(sozlamalar)
+        ozim.marshrutlar = []
+        ozim.nomlar = {}
+        ozim.middlewarelar = []
+        ozim.shablon_kesh = {}
+        ozim.shablonlar_xotira = {}
+        ozim.csrf_ozod_nomlar = []
+        ozim.modellar = {}
+        ozim.admin_modellar = {}
+        ozim.admin_prefix = ""
+        ozim.xato404 = yoq
+        ozim.sessiyalar = {}
+        ozim.baza = {}
+        ozim._baza_yukla()
+        ozim._sessiya_diskdan()
+        ozim.foydalanuvchilar = yangi _WNModel(ozim, "foydalanuvchilar", ["login", "parol", "admin"])
+    }
+
+    // ----- baza va sessiya diskka yozish -----
+    funksiya _baza_yukla() {
+        _f = ozim.sozlamalar.baza_fayl
+        agar (_f != "" va fayl_bormi(_f)) {
+            urin { ozim.baza = json_oqi(fayl_oqish(_f)) } ushla (_x) { ozim.baza = {} }
+        }
+    }
+
+    funksiya _baza_saqla() {
+        _f = ozim.sozlamalar.baza_fayl
+        agar (_f != "") { fayl_yozish(_f, json_yoz(ozim.baza)) }
+    }
+
+    funksiya _sessiya_diskdan() {
+        _f = ozim.sozlamalar.sessiya_fayl
+        agar (_f != "" va fayl_bormi(_f)) {
+            urin { ozim.sessiyalar = json_oqi(fayl_oqish(_f)) } ushla (_x) { ozim.sessiyalar = {} }
+        }
+    }
+
+    funksiya _sessiya_diskka() {
+        _f = ozim.sozlamalar.sessiya_fayl
+        agar (_f != "") { fayl_yozish(_f, json_yoz(ozim.sessiyalar)) }
+    }
+
+    // ----- ro'yxatdan o'tkazish API -----
+    funksiya model(nom, maydonlar) {
+        _m = yangi _WNModel(ozim, nom, maydonlar)
+        ozim.modellar[nom] = _m
+        qaytar _m
+    }
+
+    funksiya shablon_qosh(nom, manba) {
+        ozim.shablonlar_xotira[nom] = manba
+    }
+
+    funksiya middleware(fn) {
+        qosh(ozim.middlewarelar, fn)
+    }
+
+    funksiya csrf_ozod(nom) {
+        qosh(ozim.csrf_ozod_nomlar, nom)
+    }
+
+    funksiya yol(pattern, view, nom) {
+        ozim._yol_qosh("", pattern, view, nom)
+    }
+
+    funksiya urllar(royxat) {
+        ozim._urllar_qosh("", royxat)
+    }
+
+    funksiya _urllar_qosh(prefix, royxat) {
+        uchun _e ichida royxat {
+            agar (_e.t == "ulash") {
+                ozim._urllar_qosh(prefix + _e.prefix, _e.royxat)
+            } aks {
+                ozim._yol_qosh(prefix, _e.pattern, _e.view, _e.nom)
+            }
+        }
+    }
+
+    funksiya _yol_qosh(prefix, pattern, view, nom) {
+        _to_liq = prefix + pattern
+        qosh(ozim.marshrutlar, {segmentlar: _wn_yol_kompil(_to_liq), view: view, nom: nom})
+        agar (nom != yoq) { ozim.nomlar[nom] = _to_liq }
+    }
+
+    funksiya teskari(nom, args) {
+        agar (emas bor_mi(ozim.nomlar, nom)) { xato_tashla("Marshrut nomi topilmadi: " + matn(nom)) }
+        _pat = ozim.nomlar[nom]
+        _natija = ""
+        _ai = 0
+        uchun _s ichida _wn_yol_kompil(_pat) {
+            agar (_s.tur == "s") {
+                _natija += "/" + _s.q
+            } aks {
+                agar (_ai >= uzunlik(args)) { xato_tashla("'" + nom + "' marshruti uchun argument yetishmayapti") }
+                _natija += "/" + url_kodla(matn(args[_ai]))
+                _ai += 1
+            }
+        }
+        agar (_natija == "") { qaytar "/" }
+        agar (tugaydi(_pat, "/")) { _natija += "/" }
+        qaytar _natija
+    }
+
+    // ----- foydalanuvchilar / autentifikatsiya -----
+    funksiya foydalanuvchi_yarat(login, parol, admin) {
+        agar (uzunlik(ozim.foydalanuvchilar.filtr({login: login})) > 0) { qaytar yoq }
+        qaytar ozim.foydalanuvchilar.yarat({login: login, parol: _wn_parol_xesh(parol), admin: admin})
+    }
+
+    funksiya autentifikatsiya(login, parol) {
+        _u = ozim.foydalanuvchilar.birinchi({login: login})
+        agar (_u == yoq) { qaytar yoq }
+        agar (_wn_parol_tekshir(parol, _u.parol)) { qaytar _u }
         qaytar yoq
     }
 
-    funksiya sorovni_bajar(metod, yol, matn_tana, sarlavhalar) {
-        topilgan = ozim._marshrut_top(metod, yol)
-        agar (topilgan == yoq) {
-            qaytar yarat WepJavob("404 - Sahifa topilmadi: " + yol, 404, "text/plain; charset=utf-8")
-        }
-        sorov = yarat WepSorov(metod, yol, topilgan["parametrlar"], matn_tana, sarlavhalar)
-        handler = topilgan["handler"]
-        natija = handler(sorov)
-        agar (natija == yoq) {
-            qaytar yarat WepJavob("", 204, "text/plain; charset=utf-8")
-        }
-        qaytar natija
+    funksiya kirish(sorov, foydalanuvchi) {
+        sorov.sessiya["uid"] = foydalanuvchi["id"]
+        sorov._token_yangi = rost
+        sorov.foydalanuvchi = ozim._ochiq_foydalanuvchi(foydalanuvchi)
     }
 
-    funksiya superuser_yarat(ism, parol, email) {
-        qaytar ozim.sessiya.superuser_yarat(ism, parol, email)
+    funksiya chiqish(sorov) {
+        sorov.sessiya = {}
+        sorov.foydalanuvchi = yoq
     }
 
-    funksiya ilova_yarat(ilova_nomi) {
-        papka = "ilova_" + ilova_nomi
-        agar (fayl_bormi(papka) == yolgon) {
-            papka_yarat(papka)
-        }
-        fayl_yoz(papka + "/modellar.neop", "// " + ilova_nomi + " modellari\n")
-        fayl_yoz(papka + "/korinishlar.neop", "// " + ilova_nomi + " korinishlari\n")
-        fayl_yoz(papka + "/marshrutlar.neop", "// " + ilova_nomi + " marshrutlari\n")
-        qaytar papka
+    funksiya _ochiq_foydalanuvchi(qator) {
+        _c = nusxa(qator)
+        lugat_ochir(_c, "parol")
+        qaytar _c
     }
 
-    funksiya buyruq_bajar(buyruq, argument) {
-        agar (buyruq == "createapp") {
-            qaytar ozim.ilova_yarat(argument)
+    // ----- so'rovni qayta ishlash -----
+    funksiya boshqar(sorov) {
+        sorov["app"] = ozim
+        sorov["parametrlar"] = {}
+        sorov["sessiya"] = {}
+        sorov["foydalanuvchi"] = yoq
+        sorov["marshrut"] = yoq
+        sorov["_token_yangi"] = yolgon
+        sorov["_sessiya_token"] = ""
+        sorov["_sessiya_snap"] = ""
+        _javob = yoq
+        urin {
+            _javob = ozim._ichki(sorov)
+        } ushla (_xato) {
+            chiqar("[WebNeop] XATO:", sorov.usul, sorov.yol, "->", matn(_xato))
+            _javob = ozim._xato500(_xato)
         }
-        agar (buyruq == "createsuperuser") {
-            qaytar ozim.superuser_yarat("admin", "12345", "admin@example.com")
-        }
-        agar (buyruq == "runserver") {
-            port = "8000"
-            agar (uzunlik(tozala(argument)) > 0) {
-                port = argument
+        qaytar _javob
+    }
+
+    funksiya _ichki(sorov) {
+        agar (boshlanadi(sorov.yol, ozim.sozlamalar.statik_url)) { qaytar ozim._statik(sorov) }
+        ozim._sessiya_yukla(sorov)
+        _javob = _wn_normallash(_wn_mw_chaqir(ozim, 0, sorov, ozim._yakuniy))
+        ozim._sessiya_saqla(sorov, _javob)
+        agar (emas bor_mi(_javob.sarlavhalar, "X-Content-Type-Options")) { _javob.sarlavhalar["X-Content-Type-Options"] = "nosniff" }
+        agar (emas bor_mi(_javob.sarlavhalar, "X-Frame-Options")) { _javob.sarlavhalar["X-Frame-Options"] = "SAMEORIGIN" }
+        agar (emas bor_mi(_javob.sarlavhalar, "Referrer-Policy")) { _javob.sarlavhalar["Referrer-Policy"] = "same-origin" }
+        qaytar _javob
+    }
+
+    funksiya _yakuniy(sorov) {
+        _seg = _wn_segmentlar(sorov.yol)
+        _topilgan = yoq
+        uchun _m ichida ozim.marshrutlar {
+            agar (_topilgan == yoq) {
+                _p = _wn_yol_moslik(_m, _seg)
+                agar (_p != yoq) { _topilgan = {view: _m.view, nom: _m.nom, parametrlar: _p} }
             }
-            ozim.ishga_tushir("127.0.0.1", port)
-            qaytar ozim.sorovni_bajar("GET", "/", "", {})
         }
+        agar (_topilgan == yoq) { qaytar ozim._404(sorov) }
+        sorov.parametrlar = _topilgan.parametrlar
+        sorov.marshrut = _topilgan.nom
+        agar (emas ozim._csrf_tekshir(sorov, _topilgan.nom)) {
+            qaytar _wn_xato_javob(403, "CSRF tekshiruvi muvaffaqiyatsiz", "Forma ichida {% csrf %} bo'lishi yoki 'csrf_token' maydoni yuborilishi kerak.")
+        }
+        qaytar _wn_normallash(_topilgan.view(sorov))
+    }
+
+    funksiya _404(sorov) {
+        agar (ozim.xato404 != yoq) { qaytar ozim.xato404(sorov) }
+        qaytar _wn_xato_javob(404, "Sahifa topilmadi", "So'ralgan manzil mavjud emas: " + sorov.yol)
+    }
+
+    funksiya _xato500(xato) {
+        agar (ozim.sozlamalar.debug) { qaytar _wn_xato_javob(500, "Server xatosi", matn(xato)) }
+        qaytar _wn_xato_javob(500, "Server xatosi", "Ichki xatolik yuz berdi.")
+    }
+
+    funksiya _statik(sorov) {
+        agar (sorov.usul != "GET" va sorov.usul != "HEAD") { qaytar _wn_xato_javob(405, "Usul ruxsat etilmagan", "Statik fayllar faqat GET orqali olinadi") }
+        _rel = kes(sorov.yol, uzunlik(ozim.sozlamalar.statik_url), uzunlik(sorov.yol))
+        _p = yol_xavfsiz(ozim.sozlamalar.statik_papka, _rel)
+        agar (_p == "") { qaytar _wn_xato_javob(404, "Fayl topilmadi", sorov.yol) }
+        _kesh = "public, max-age=3600"
+        agar (ozim.sozlamalar.debug) { _kesh = "no-cache" }
+        qaytar {_wn: rost, holat: 200, sarlavhalar: {"Cache-Control": _kesh}, tana: "", cookielar: [], fayl: _p}
+    }
+
+    funksiya _csrf_tekshir(sorov, nom) {
+        agar (emas ozim.sozlamalar.csrf) { qaytar rost }
+        _u = sorov.usul
+        agar (_u == "GET" yoki _u == "HEAD" yoki _u == "OPTIONS") { qaytar rost }
+        agar (nom != yoq va bor_mi(ozim.csrf_ozod_nomlar, nom)) { qaytar rost }
+        agar (emas bor_mi(sorov.sessiya, "_csrf")) { qaytar yolgon }
+        _t = ""
+        agar (bor_mi(sorov.forma, "csrf_token")) {
+            _t = sorov.forma["csrf_token"]
+        } aks agar (bor_mi(sorov.sarlavhalar, "x-csrf-token")) {
+            _t = sorov.sarlavhalar["x-csrf-token"]
+        }
+        qaytar _wn_teng(_t, sorov.sessiya["_csrf"])
+    }
+
+    funksiya _sessiya_yukla(sorov) {
+        _nom = ozim.sozlamalar.sessiya_cookie
+        _tok = ""
+        agar (bor_mi(sorov.cookie, _nom)) { _tok = sorov.cookie[_nom] }
+        _mal = yoq
+        agar (_tok != "" va bor_mi(ozim.sessiyalar, _tok)) {
+            _yoz = ozim.sessiyalar[_tok]
+            agar (vaqt_hozir() - _yoz.oxirgi <= ozim.sozlamalar.sessiya_umri) { _mal = _yoz.malumot }
+        }
+        agar (_mal == yoq) {
+            _tok = ""
+            _mal = {}
+        }
+        sorov.sessiya = _mal
+        sorov._sessiya_token = _tok
+        sorov._sessiya_snap = json_yoz(_mal)
+        agar (bor_mi(_mal, "uid")) {
+            _u = ozim.foydalanuvchilar.ol(_mal["uid"])
+            agar (_u != yoq) { sorov.foydalanuvchi = ozim._ochiq_foydalanuvchi(_u) }
+        }
+    }
+
+    funksiya _sessiya_saqla(sorov, javob) {
+        _mal = sorov.sessiya
+        _tok = sorov._sessiya_token
+        _bosh = uzunlik(kalitlar(_mal)) == 0
+        _snap = json_yoz(_mal)
+        _umr = ozim.sozlamalar.sessiya_umri
+        _nom = ozim.sozlamalar.sessiya_cookie
+        agar (_bosh) {
+            // sessiya tozalangan (chiqish) yoki hech qachon ishlatilmagan
+            agar (_tok != "") {
+                lugat_ochir(ozim.sessiyalar, _tok)
+                ozim._sessiya_diskka()
+                qosh(javob.cookielar, _wn_cookie_matn(_nom, "", 0))
+            }
+            qaytar yoq
+        }
+        agar (sorov._token_yangi yoki _tok == "") {
+            agar (_tok != "") { lugat_ochir(ozim.sessiyalar, _tok) }
+            _tok = token_yarat(16)
+            qosh(javob.cookielar, _wn_cookie_matn(_nom, _tok, _umr))
+            ozim.sessiyalar[_tok] = {malumot: _mal, oxirgi: vaqt_hozir()}
+            ozim._sessiya_diskka()
+        } aks {
+            ozim.sessiyalar[_tok]["oxirgi"] = vaqt_hozir()
+            agar (_snap != sorov._sessiya_snap) {
+                ozim.sessiyalar[_tok]["malumot"] = _mal
+                ozim._sessiya_diskka()
+            }
+        }
+    }
+
+    // ----- serverni ishga tushirish -----
+    funksiya ishga_tushir() {
+        _ilova = ozim
+        _ishlovchi = funksiya(_sorov) {
+            qaytar _ilova.boshqar(_sorov)
+        }
+        chiqar("WebNeop " + _WN.versiya + " ishga tushdi: http://" + matn(ozim.sozlamalar.host) + ":" + matn(ozim.sozlamalar.port) + "/   (to'xtatish: Ctrl+C)")
+        server_ishga_tushir(ozim.sozlamalar.port, _ishlovchi, ozim.sozlamalar.host)
+    }
+
+    // ========================================================================
+    //  Admin panel
+    // ========================================================================
+    funksiya admin_qosh(model) {
+        ozim.admin_modellar[model.nom] = model
+    }
+
+    funksiya admin_yoqish(prefix) {
+        ozim.admin_prefix = prefix
+        ozim.yol(prefix + "/kirish/", ozim._a_kirish, "admin_kirish")
+        ozim.yol(prefix + "/chiqish/", ozim._a_chiqish, "admin_chiqish")
+        ozim.yol(prefix + "/", ozim._a_bosh, "admin_bosh")
+        ozim.yol(prefix + "/<model>/", ozim._a_royxat, "admin_royxat")
+        ozim.yol(prefix + "/<model>/qosh/", ozim._a_qosh, "admin_qosh")
+        ozim.yol(prefix + "/<model>/<int:id>/", ozim._a_tahrir, "admin_tahrir")
+        ozim.yol(prefix + "/<model>/<int:id>/ochirish/", ozim._a_ochirish, "admin_ochirish")
+    }
+
+    funksiya _a_sahifa(sorov, sarlavha, ichki) {
+        _p = ozim.admin_prefix
+        _h = "<!doctype html><html lang='uz'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + html_qochir(sarlavha) + " | WebNeop admin</title>"
+        _h += "<style>body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f7;color:#222}header{background:#1e2a3a;color:#fff;padding:12px 24px;display:flex;justify-content:space-between;align-items:center}"
+        _h += "header a{color:#9ad;text-decoration:none}main{max-width:960px;margin:24px auto;padding:0 16px}table{width:100%;border-collapse:collapse;background:#fff}"
+        _h += "td,th{padding:8px 12px;border-bottom:1px solid #e3e6ea;text-align:left;font-size:14px}th{background:#eef0f3}input[type=text],input[type=password]{width:100%;padding:8px;box-sizing:border-box;margin:4px 0 12px}"
+        _h += "button,.btn{background:#2d6cdf;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;text-decoration:none;font-size:14px}.red{background:#c0392b}.card{background:#fff;padding:20px;border-radius:8px}</style></head><body>"
+        _h += "<header><a href='" + _p + "/'><b>WebNeop admin</b></a>"
+        agar (sorov.foydalanuvchi != yoq) {
+            _h += "<form method='post' action='" + _p + "/chiqish/' style='margin:0'><input type='hidden' name='csrf_token' value='" + _wn_csrf_token(sorov) + "'>" + html_qochir(sorov.foydalanuvchi.login) + " <button>Chiqish</button></form>"
+        }
+        _h += "</header><main><h2>" + html_qochir(sarlavha) + "</h2>" + ichki + "</main></body></html>"
+        qaytar _wn_html(_h)
+    }
+
+    funksiya _a_ruxsat(sorov) {
+        agar (sorov.foydalanuvchi == yoq) { qaytar yolgon }
+        qaytar sorov.foydalanuvchi.admin == rost
+    }
+
+    funksiya _a_model(sorov) {
+        agar (bor_mi(ozim.admin_modellar, sorov.parametrlar.model)) { qaytar ozim.admin_modellar[sorov.parametrlar.model] }
         qaytar yoq
     }
 
-    funksiya ishga_tushir(xost, port) {
-        chop("[" + ozim.nomi + "] Server ishga tushmoqda: http://" + xost + ":" + port)
+    funksiya _a_kirish(sorov) {
+        _xabar = ""
+        agar (sorov.usul == "POST") {
+            _l = ""
+            _pr = ""
+            agar (bor_mi(sorov.forma, "login")) { _l = sorov.forma["login"] }
+            agar (bor_mi(sorov.forma, "parol")) { _pr = sorov.forma["parol"] }
+            _u = ozim.autentifikatsiya(_l, _pr)
+            agar (_u != yoq va _u.admin == rost) {
+                ozim.kirish(sorov, _u)
+                qaytar _wn_yonaltir(ozim.admin_prefix + "/")
+            }
+            _xabar = "<p style='color:#c0392b'>Login yoki parol noto'g'ri (yoki admin huquqi yo'q).</p>"
+        }
+        _f = _xabar + "<form method='post' class='card'><input type='hidden' name='csrf_token' value='" + _wn_csrf_token(sorov) + "'>"
+        _f += "<label>Login<input type='text' name='login'></label><label>Parol<input type='password' name='parol'></label><button>Kirish</button></form>"
+        qaytar ozim._a_sahifa(sorov, "Kirish", _f)
     }
+
+    funksiya _a_chiqish(sorov) {
+        ozim.chiqish(sorov)
+        qaytar _wn_yonaltir(ozim.admin_prefix + "/kirish/")
+    }
+
+    funksiya _a_bosh(sorov) {
+        agar (emas ozim._a_ruxsat(sorov)) { qaytar _wn_yonaltir(ozim.admin_prefix + "/kirish/") }
+        _h = "<table><tr><th>Model</th><th>Yozuvlar</th></tr>"
+        uchun _k ichida kalitlar(ozim.admin_modellar) {
+            _m = ozim.admin_modellar[_k]
+            _h += "<tr><td><a href='" + ozim.admin_prefix + "/" + url_kodla(_k) + "/'>" + html_qochir(_k) + "</a></td><td>" + matn(_m.soni()) + "</td></tr>"
+        }
+        _h += "</table>"
+        qaytar ozim._a_sahifa(sorov, "Modellar", _h)
+    }
+
+    funksiya _a_royxat(sorov) {
+        agar (emas ozim._a_ruxsat(sorov)) { qaytar _wn_yonaltir(ozim.admin_prefix + "/kirish/") }
+        _m = ozim._a_model(sorov)
+        agar (_m == yoq) { qaytar ozim._404(sorov) }
+        _u = ozim.admin_prefix + "/" + url_kodla(_m.nom) + "/"
+        _h = "<p><a class='btn' href='" + _u + "qosh/'>+ Yangi qo'shish</a></p><table><tr><th>id</th>"
+        uchun _f ichida _m.maydonlar { _h += "<th>" + html_qochir(_f) + "</th>" }
+        _h += "<th></th></tr>"
+        uchun _q ichida _m.hammasi() {
+            _h += "<tr><td><a href='" + _u + matn(_q["id"]) + "/'>" + matn(_q["id"]) + "</a></td>"
+            uchun _f ichida _m.maydonlar {
+                _qiym = _q[_f]
+                agar (_f == "parol") { _qiym = "••••" }
+                agar (_qiym == yoq) { _qiym = "" }
+                _h += "<td>" + html_qochir(_wn_qirq(matn(_qiym))) + "</td>"
+            }
+            _h += "<td><form method='post' action='" + _u + matn(_q["id"]) + "/ochirish/' style='margin:0' onsubmit='return confirm(\"Ochirilsinmi?\")'>"
+            _h += "<input type='hidden' name='csrf_token' value='" + _wn_csrf_token(sorov) + "'><button class='red'>O'chirish</button></form></td></tr>"
+        }
+        _h += "</table>"
+        qaytar ozim._a_sahifa(sorov, _m.nom, _h)
+    }
+
+    funksiya _a_forma(sorov, model, qator) {
+        _h = "<form method='post' class='card'><input type='hidden' name='csrf_token' value='" + _wn_csrf_token(sorov) + "'>"
+        uchun _f ichida model.maydonlar {
+            _qiym = ""
+            agar (qator != yoq va _f != "parol") {
+                agar (qator[_f] != yoq) { _qiym = matn(qator[_f]) }
+            }
+            _tur = "text"
+            agar (_f == "parol") { _tur = "password" }
+            _h += "<label>" + html_qochir(_f) + "<input type='" + _tur + "' name='" + html_qochir(_f) + "' value='" + html_qochir(_qiym) + "'></label>"
+        }
+        _h += "<button>Saqlash</button></form>"
+        qaytar _h
+    }
+
+    funksiya _a_tozala(model, forma, eski) {
+        _d = {}
+        uchun _f ichida model.maydonlar {
+            _v = ""
+            agar (bor_mi(forma, _f)) { _v = forma[_f] }
+            agar (model.nom == "foydalanuvchilar" va _f == "parol") {
+                agar (_v == "" va eski != yoq) { _v = eski["parol"] } aks { _v = _wn_parol_xesh(_v) }
+            } aks agar (_v == "rost") {
+                _v = rost
+            } aks agar (_v == "yolgon") {
+                _v = yolgon
+            } aks agar (son_mi(_v)) {
+                agar (top_matn(_v, ".") >= 0) { _v = kasr(_v) } aks { _v = butun(_v) }
+            }
+            _d[_f] = _v
+        }
+        qaytar _d
+    }
+
+    funksiya _a_qosh(sorov) {
+        agar (emas ozim._a_ruxsat(sorov)) { qaytar _wn_yonaltir(ozim.admin_prefix + "/kirish/") }
+        _m = ozim._a_model(sorov)
+        agar (_m == yoq) { qaytar ozim._404(sorov) }
+        agar (sorov.usul == "POST") {
+            _m.yarat(ozim._a_tozala(_m, sorov.forma, yoq))
+            qaytar _wn_yonaltir(ozim.admin_prefix + "/" + url_kodla(_m.nom) + "/")
+        }
+        qaytar ozim._a_sahifa(sorov, _m.nom + ": yangi", ozim._a_forma(sorov, _m, yoq))
+    }
+
+    funksiya _a_tahrir(sorov) {
+        agar (emas ozim._a_ruxsat(sorov)) { qaytar _wn_yonaltir(ozim.admin_prefix + "/kirish/") }
+        _m = ozim._a_model(sorov)
+        agar (_m == yoq) { qaytar ozim._404(sorov) }
+        _q = _m.ol(sorov.parametrlar.id)
+        agar (_q == yoq) { qaytar ozim._404(sorov) }
+        agar (sorov.usul == "POST") {
+            _m.yangilash(_q["id"], ozim._a_tozala(_m, sorov.forma, _q))
+            qaytar _wn_yonaltir(ozim.admin_prefix + "/" + url_kodla(_m.nom) + "/")
+        }
+        qaytar ozim._a_sahifa(sorov, _m.nom + " #" + matn(_q["id"]), ozim._a_forma(sorov, _m, _q))
+    }
+
+    funksiya _a_ochirish(sorov) {
+        agar (emas ozim._a_ruxsat(sorov)) { qaytar _wn_yonaltir(ozim.admin_prefix + "/kirish/") }
+        _m = ozim._a_model(sorov)
+        agar (_m == yoq) { qaytar ozim._404(sorov) }
+        agar (sorov.usul == "POST") { _m.ochirish(sorov.parametrlar.id) }
+        qaytar _wn_yonaltir(ozim.admin_prefix + "/" + url_kodla(_m.nom) + "/")
+    }
+}
+
+// admin jadvalida uzun matnni qisqartirish
+funksiya _wn_qirq(_s) {
+    agar (uzunlik(_s) > 60) { qaytar kes(_s, 0, 60) + "…" }
+    qaytar _s
+}
+
+funksiya _wn_ilova(_sozlamalar) {
+    qaytar yangi _WNIlova(_sozlamalar)
+}
+
+funksiya _wn_forma(_maydonlar) {
+    qaytar yangi _WNForma(_maydonlar)
+}
+
+
+// ============================================================================
+//  10. Ochiq API:  WebNeop.<nom>
+// ============================================================================
+
+WebNeop = {
+    versiya: _WN.versiya,
+    ilova: _wn_ilova,
+    yol: _wn_yol,
+    ulash: _wn_ulash,
+    html: _wn_html,
+    matn_javob: _wn_matn_javob,
+    json: _wn_json,
+    json_tana: _wn_json_tana,
+    yonaltir: _wn_yonaltir,
+    xato: _wn_xato_javob,
+    holat: _wn_holat,
+    sarlavha: _wn_sarlavha,
+    cookie: _wn_cookie_qoy,
+    render: _wn_render,
+    render_matn: _wn_render_matn,
+    faqat: _wn_faqat,
+    login_kerak: _wn_login_kerak,
+    forma: _wn_forma,
+    sahifalash: _wn_sahifalash,
+    tartibla: _wn_tartibla,
+    csrf_token: _wn_csrf_token
 }
